@@ -16,3 +16,31 @@ updates:
       third-party-actions:
         exclude-patterns:
           - 'actions/*'
+
+  - package-ecosystem: npm
+    directory: '/'
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 10
+    labels:
+      - 'dependencies'
+    groups:
+      npm-dependencies:
+        patterns:
+          - '*'
+
+  - package-ecosystem: pip
+    directory: '/'
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 10
+    labels:
+      - 'dependencies'
+    groups:
+      python-dependencies:
+        patterns:
+          - '*'

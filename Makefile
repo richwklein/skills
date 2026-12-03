@@ -11,7 +11,7 @@ test-py: ## Run the Python test suite
 	python3 -m pytest tests/
 
 test-js: ## Run the JavaScript test suite
-	node --test tests/prepare-image/image.test.mjs
+	node --test tests/prepare-image/image.test.mjs tests/lockfile-refresh/sharp-lock.test.mjs
 
 format: ## Format source files in-place with ruff
 	ruff format .
