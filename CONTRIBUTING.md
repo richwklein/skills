@@ -32,3 +32,32 @@ git log --show-signature -1
 ```
 
 If the signature line is missing, the commit will be rejected at merge by the ruleset.
+
+## Dependency maintenance
+
+The lockfile refresh runs on the default branch every Monday at 09:17 UTC.
+It can also be dispatched on that branch. It uses the Node version in
+`.tool-versions` and the npm version pinned in `package.json`. The refresh
+snapshots `package-lock.json` and runs:
+
+```sh
+cp package-lock.json "$RUNNER_TEMP/package-lock.before.json"
+cutoff=$(date -u -d '7 days ago' '+%Y-%m-%dT%H:%M:%SZ')
+corepack npm update --package-lock-only --ignore-scripts --save=false --before="$cutoff"
+node .github/scripts/check-sharp-lock.mjs "$RUNNER_TEMP/package-lock.before.json" package-lock.json
+```
+
+This updates the whole lockfile within the existing manifest ranges and
+holds, using a seven-day release-age window. Grouped Dependabot PRs
+continue to handle routine npm, pip, and Actions version updates and
+security updates under their existing policies.
+
+Install the release-bot GitHub App on this repository with write access to
+contents and pull requests. Configure the `RELEASE_BOT_CLIENT_ID` and
+`RELEASE_BOT_PRIVATE_KEY` repository secrets used by the release workflow.
+The refresh opens or updates a signed draft PR from `chore-lockfile-refresh`
+when the lockfile changes.
+
+Review dependency changes and any new versions with install scripts before
+approving. Require the normal CodeQL, lint, and test checks to pass before
+merging.

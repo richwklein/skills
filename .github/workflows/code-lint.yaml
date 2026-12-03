@@ -16,8 +16,25 @@ jobs:
       - name: "Detect relevant changes"
         id: changes
         uses: ./.github/actions/detect-relevant-changes
+        with:
+          patterns: |
+            ^\.github/(workflows|actions|scripts)/
+            ^(skills|tests)/
+            ^(pyproject\.toml|package(-lock)?\.json|Makefile|\.tool-versions)$
+            \.[mM][dD]$
+            (^|/)\.markdownlint[^/]*$
 
-      - name: "Install dependencies"
+      - name: "Set up Node.js"
+        if: steps.changes.outputs.relevant == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .tool-versions
+
+      - name: "Install JavaScript dependencies"
+        if: steps.changes.outputs.relevant == 'true'
+        run: corepack npm ci
+
+      - name: "Install Python dependencies"
         if: steps.changes.outputs.relevant == 'true'
         run: pip install ".[dev]"
 
@@ -27,4 +44,4 @@ jobs:
 
       - name: "Check lint"
         if: always() && steps.changes.outputs.relevant == 'true'
-        run: ruff check .
+        run: make lint

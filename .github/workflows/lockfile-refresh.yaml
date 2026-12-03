@@ -1,0 +1,100 @@
+name: Refresh lockfile
+
+on:
+  schedule:
+    - cron: '17 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lockfile-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .tool-versions
+
+      - name: Refresh lockfile without scripts
+        run: |
+          cp package-lock.json "$RUNNER_TEMP/package-lock.before.json"
+          cutoff=$(date -u -d '7 days ago' '+%Y-%m-%dT%H:%M:%SZ')
+          corepack npm update --package-lock-only --ignore-scripts --save=false --before="$cutoff"
+
+      - name: Validate lockfile
+        run: |
+          node .github/scripts/check-sharp-lock.mjs "$RUNNER_TEMP/package-lock.before.json" package-lock.json
+          changes=$(git status --porcelain --untracked-files=all)
+          if [ -n "$changes" ] && [ "$changes" != ' M package-lock.json' ]; then
+            printf '%s\n' "$changes"
+            echo 'Unexpected changes after lockfile generation' >&2
+            exit 1
+          fi
+
+      - name: Create release bot token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Create or update draft pull request
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          branch: chore-lockfile-refresh
+          add-paths: package-lock.json
+          sign-commits: true
+          draft: always-true
+          commit-message: 'chore(deps): refresh lockfile'
+          title: 'chore(deps): refresh lockfile'
+          body: |
+            ## Summary
+
+            Refresh the lockfile within the declared dependency ranges.
+
+            ## Linked issue
+
+            None.
+
+            ## Motivation
+
+            Pick up eligible transitive updates for review.
+
+            ## Changes
+
+            Update only package-lock.json using the seven-day release-age window.
+
+            ## Validation
+
+            - [ ] Lint passes locally
+            - [ ] Unit tests pass locally
+            - [ ] Behavior is unchanged (refactor) or covered by existing/new tests
+            - [ ] Manually verified where applicable
+
+            Lockfile generation ran without dependency scripts and passed the Sharp native metadata check. Normal CI must pass before merge.
+
+            ## Release / deploy impact
+
+            - [ ] Preview deploy is useful for reviewing this change
+            - [ ] Safe to label `no-deploy`
+            - [ ] Breaking change (also apply the `breaking-change` label)
+
+            ## Reviewer notes
+
+            Review dependency changes and any newly requested install scripts before approving.
