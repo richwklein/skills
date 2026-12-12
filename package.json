@@ -2,8 +2,9 @@
   "name": "@richwklein/skills",
   "type": "module",
   "private": true,
+  "packageManager": "npm@11.21.2",
   "devDependencies": {
-    "markdownlint-cli2": "^0.23.3",
+    "markdownlint-cli2": "^0.24.1",
     "sharp": "^0.35.5"
   }
 }
