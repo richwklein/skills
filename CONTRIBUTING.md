@@ -55,7 +55,7 @@ security updates under their existing policies.
 Install the release-bot GitHub App on this repository with write access to
 contents and pull requests. Configure the `RELEASE_BOT_CLIENT_ID` and
 `RELEASE_BOT_PRIVATE_KEY` repository secrets used by the release workflow.
-The refresh opens or updates a signed draft PR from `chore-lockfile-refresh`
+The refresh opens or updates a signed PR from `chore-lockfile-refresh`
 when the lockfile changes.
 
 Review dependency changes and any new versions with install scripts before
