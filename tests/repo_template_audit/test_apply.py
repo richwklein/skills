@@ -167,6 +167,7 @@ class TestApplySettings:
                     "nested_fields": {"security_and_analysis": ["secret_scanning.status"]},
                 },
                 {"path": "repos/{repo}/private-vulnerability-reporting", "fields": ["enabled"]},
+                {"path": "repos/{repo}/immutable-releases", "fields": ["enabled"]},
                 {"path": "repos/{repo}/rulesets", "compare": "rulesets"},
             ],
         }
@@ -183,6 +184,8 @@ class TestApplySettings:
             },
             "repos/template/repo/private-vulnerability-reporting": {"enabled": False},
             "repos/target/repo/private-vulnerability-reporting": {"enabled": True},
+            "repos/template/repo/immutable-releases": {"enabled": True, "enforced_by_owner": False},
+            "repos/target/repo/immutable-releases": {"enabled": False, "enforced_by_owner": False},
         }
 
         with (
@@ -203,8 +206,10 @@ class TestApplySettings:
             },
         )
         gh_write.assert_any_call("DELETE", "repos/target/repo/private-vulnerability-reporting")
+        gh_write.assert_any_call("PUT", "repos/target/repo/immutable-releases")
         descriptions = [a.description for a in result.actions]
         assert any("allow_squash_merge" in d and "security_and_analysis" in d for d in descriptions)
+        assert "immutable releases → enabled" in descriptions
 
 
 class TestApplyRulesets:

@@ -55,6 +55,13 @@
       ]
     },
     {
+      "path": "repos/{repo}/immutable-releases",
+      "section": "security",
+      "fields": [
+        "enabled"
+      ]
+    },
+    {
       "path": "repos/{repo}/code-scanning/default-setup",
       "section": "security",
       "fields": [

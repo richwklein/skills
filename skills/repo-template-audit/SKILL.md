@@ -205,6 +205,9 @@ gh api --method PUT repos/<owner>/<repo>/vulnerability-alerts
 # Private vulnerability reporting
 gh api --method PUT repos/<owner>/<repo>/private-vulnerability-reporting
 
+# Immutable releases
+gh api --method PUT repos/<owner>/<repo>/immutable-releases
+
 # General merge / web-commit settings
 gh api --method PATCH repos/<owner>/<repo> \
   -F allow_merge_commit=false -F allow_rebase_merge=false \
