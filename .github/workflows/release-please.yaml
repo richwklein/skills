@@ -5,6 +5,10 @@ name: Release
 on:
   push:
     branches: [main]
+  # Manual trigger for rebuilding a release PR without a new commit on main —
+  # e.g. after correcting tag state, when release-please computed the wrong
+  # commit range and the stale PR was closed.
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -20,7 +24,7 @@ jobs:
           client-id: ${{ secrets.RELEASE_BOT_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
 
-      - uses: googleapis/release-please-action@v5.0.2
+      - uses: googleapis/release-please-action@v5.0.4
         with:
           token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
