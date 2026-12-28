@@ -56,8 +56,12 @@ _FIX_METHOD = {
     "repos/{repo}/actions/permissions": "PUT",
     "repos/{repo}/actions/permissions/workflow": "PUT",
     "repos/{repo}/actions/permissions/selected-actions": "PUT",
-    "repos/{repo}/private-vulnerability-reporting": "PUT",
     "repos/{repo}/code-scanning/default-setup": "PATCH",
+}
+
+_TOGGLE_ENDPOINTS = {
+    "repos/{repo}/private-vulnerability-reporting": "private vulnerability reporting",
+    "repos/{repo}/immutable-releases": "immutable releases",
 }
 
 
@@ -119,7 +123,7 @@ def apply_settings(template_repo: str, target_repo: str) -> ApplySettingsResult:
         if not fix_fields and not fix_nested:
             continue
 
-        if path_tmpl == "repos/{repo}/private-vulnerability-reporting":
+        if path_tmpl in _TOGGLE_ENDPOINTS:
             enabled = fix_fields.get("enabled")
             method = "PUT" if enabled else "DELETE"
             ok = gh_write(method, target_path)
@@ -127,7 +131,7 @@ def apply_settings(template_repo: str, target_repo: str) -> ApplySettingsResult:
             actions.append(
                 ApplyAction(
                     success=ok is not None,
-                    description=f"private vulnerability reporting → {action_desc}",
+                    description=f"{_TOGGLE_ENDPOINTS[path_tmpl]} → {action_desc}",
                 )
             )
             continue
