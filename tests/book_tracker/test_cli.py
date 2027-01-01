@@ -191,3 +191,16 @@ class TestSequelOptions:
         set_library("hardcover", [_book(model, "9", "Future", published=2030)], read=[])
         report = json.loads(next_cli.run(_args(cli, "--source", "hardcover", "--json"), NOW))
         assert [b["id"] for b in report["notOutYet"]] == ["9"]
+
+    def test_export_year_decides_release(self, cli, next_cli, clean_env, tmp_path) -> None:
+        header = "Book Id,Title,Author,Year Published,Original Publication Year,Exclusive Shelf"
+        rows = [
+            "1,Next Year,Author,2027,2027,to-read",
+            "2,Later This Year,Author,2026,2026,to-read",
+            "3,Old,Author,1990,1990,to-read",
+        ]
+        export = tmp_path / "export.csv"
+        export.write_text("\n".join([header, *rows]) + "\n", encoding="utf-8")
+        report = json.loads(next_cli.run(_args(cli, "--export", str(export), "--json"), NOW))
+        assert [b["id"] for b in report["notOutYet"]] == ["1"]
+        assert sorted(b["id"] for b in report["shortlist"]) == ["2", "3"]
