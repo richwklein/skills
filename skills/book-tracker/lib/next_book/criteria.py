@@ -129,7 +129,9 @@ class Criteria:
     # as tagged-but-wrong-format versus not tagged at all.
     format_tokens: set[str] = field(default_factory=set)
     format_vocab_tokens: set[str] = field(default_factory=set)
-    prefer: str = "none"  # "neglected" | "recent" | "none"
+    # "neglected" | "recent" weight shelf age; "most-read" puts sequels to the series the
+    # reader has read most of first.
+    prefer: str = "none"
     prefer_short: bool = False
     # Only the next unread book in series the reader has started; with a read window,
     # only series whose furthest-read entry was finished inside it.
@@ -156,6 +158,20 @@ class SeriesRedirect:
 
 
 @dataclass
+class SeriesStanding:
+    """How far the reader is into the series a shortlisted sequel continues.
+
+    ``books_read`` counts distinct positions on the read shelf; ``last_finished`` is when
+    the furthest-read one (``read_through``) was finished, if the source recorded it.
+    """
+
+    series: str
+    books_read: int
+    read_through: float
+    last_finished: datetime | None
+
+
+@dataclass
 class Selection:
     fetched_count: int
     filtered_count: int
@@ -174,6 +190,8 @@ class Selection:
     notes: list[str] = field(default_factory=list)
     # Books that match but come out after today, kept off the shortlist.
     not_out_yet: list[NormalizedBook] = field(default_factory=list)
+    # Shortlisted sequels, by book id: how far the reader is into that series.
+    series_standing: dict[str, SeriesStanding] = field(default_factory=dict)
 
 
 def _read_max(book: NormalizedBook, progress: SeriesProgress) -> float | None:
@@ -204,15 +222,29 @@ def _is_out_of_order(book: NormalizedBook, progress: SeriesProgress) -> bool:
     return not _in_order_at(book.series_key, p, progress)
 
 
-def _sequel_series(book: NormalizedBook, progress: SeriesProgress) -> list[str]:
-    """Series where this book is the next unread step: started, past what's read, in order."""
-    keys = []
+def _sequel_series(book: NormalizedBook, progress: SeriesProgress) -> list[tuple[str, str]]:
+    """(name, key) of each series where this book is the next unread step: started, past
+    what's read, and in order."""
+    found = []
     for name, position in book.all_series():
         key = series_key(name)
         read = progress.get(key)
         if read and position > max(read) and _in_order_at(key, position, progress):
-            keys.append(key)
-    return keys
+            found.append((name, key))
+    return found
+
+
+def _standing(
+    book: NormalizedBook, progress: SeriesProgress, last_read: SeriesLastRead
+) -> SeriesStanding | None:
+    """How far the reader is into the series this book continues, the most-read one if
+    it continues several."""
+    best: SeriesStanding | None = None
+    for name, key in _sequel_series(book, progress):
+        read = progress[key]
+        if best is None or len(read) > best.books_read:
+            best = SeriesStanding(name, len(read), max(read), last_read.get(key))
+    return best
 
 
 def _finished_in_window(finished: datetime | None, criteria: Criteria) -> bool:
@@ -297,7 +329,7 @@ def _passes(book: NormalizedBook, criteria: Criteria) -> tuple[bool, bool, bool]
 
 
 def _age_component(book: NormalizedBook, prefer: str, now: datetime) -> float:
-    if prefer == "none" or book.date_added is None:
+    if prefer not in ("neglected", "recent") or book.date_added is None:
         return 0.5  # neutral: constant across books, so it does not affect ranking
     age_years = (now - book.date_added).days / 365.25
     saturated = min(max(age_years, 0.0) / _AGE_SATURATION_YEARS, 1.0)
@@ -431,7 +463,7 @@ def _wanted_sequel(
 ) -> bool | None:
     """Whether a book is a sequel the request asks for; ``None`` when only a missing
     finish date for the book before it keeps it out."""
-    keys = _sequel_series(book, progress)
+    keys = [key for _, key in _sequel_series(book, progress)]
     if not keys:
         return False
     if criteria.read_after is None and criteria.read_before is None:
@@ -489,15 +521,28 @@ def select(
             filtered.append(book)
 
     prior = shelf_rating_prior(books)
-    scored = sorted(
-        filtered,
-        key=lambda b: (
-            score_book(b, criteria, now, progress, prior),
-            _age_tiebreak(b, criteria.prefer),
-        ),
-        reverse=True,
-    )
-    shortlist = _shape(scored, criteria.limit)
+    standings: dict[str, SeriesStanding] = {}
+    if progress is not None:
+        for book in filtered:
+            if standing := _standing(book, progress, last_read or {}):
+                standings[book.book_id] = standing
+
+    def rank(book: NormalizedBook) -> tuple[float, ...]:
+        key = (
+            score_book(book, criteria, now, progress, prior),
+            _age_tiebreak(book, criteria.prefer),
+        )
+        if criteria.prefer == "most-read":
+            standing = standings.get(book.book_id)
+            return (standing.books_read if standing else 0, *key)
+        return key
+
+    scored = sorted(filtered, key=rank, reverse=True)
+    # With most-read the order itself is the answer, so no wildcard reshuffles it.
+    if criteria.prefer == "most-read":
+        shortlist = scored[: max(criteria.limit, 0)]
+    else:
+        shortlist = _shape(scored, criteria.limit)
     selection = Selection(
         fetched_count=len(books),
         filtered_count=len(filtered),
@@ -507,6 +552,9 @@ def select(
         unknown_formats=unknown_formats,
         notes=[_undated_note(undated_sequels)] if undated_sequels else [],
         not_out_yet=not_out_yet,
+        series_standing={
+            b.book_id: standings[b.book_id] for b in shortlist if b.book_id in standings
+        },
     )
     if progress is not None:
         out_of_order = [b for b in scored if _is_out_of_order(b, progress)]

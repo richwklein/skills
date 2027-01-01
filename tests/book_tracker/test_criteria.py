@@ -458,3 +458,61 @@ class TestPreferShort:
         short = criteria.select(books, criteria.Criteria(prefer_short=True, limit=10), NOW)
         assert [b.book_id for b in plain.shortlist] == ["long", "short"]
         assert [b.book_id for b in short.shortlist] == ["short", "long"]
+
+
+class TestMostRead:
+    def _pick(self, criteria, model, **kwargs):
+        read = [
+            _read(model, "a1", "Alpha", 1, None),
+            _read(model, "a2", "Alpha", 2, None),
+            _read(model, "a3", "Alpha", 3, datetime(2024, 12, 14, tzinfo=UTC)),
+            _read(model, "b1", "Beta", 1, None),
+        ]
+        shelf = [
+            _series_book(model, "a4", "Alpha", 4, rating=3.6),
+            _series_book(model, "b2", "Beta", 2, rating=4.8),
+            _mk(model, "solo", "Solo", ["fantasy"], 200, 4.9, 2019),
+        ]
+        crit = criteria.Criteria(limit=10, **kwargs)
+        progress = criteria.build_series_progress(read)
+        last_read = criteria.build_series_last_read(read)
+        return criteria.select(shelf, crit, NOW, progress, last_read)
+
+    def test_sequels_to_the_most_read_series_come_first(self, criteria, model) -> None:
+        sel = self._pick(criteria, model, prefer="most-read")
+        assert [b.book_id for b in sel.shortlist] == ["a4", "b2", "solo"]
+
+    def test_standing_is_reported_for_shortlisted_sequels(self, criteria, model) -> None:
+        sel = self._pick(criteria, model)
+        standing = sel.series_standing["a4"]
+        assert (standing.series, standing.books_read, standing.read_through) == ("Alpha", 3, 3.0)
+        assert standing.last_finished == datetime(2024, 12, 14, tzinfo=UTC)
+        assert "solo" not in sel.series_standing
+
+    def test_most_read_leaves_shelf_age_neutral(self, criteria, model) -> None:
+        books = [
+            _mk(model, "new", "New", ["fantasy"], 200, 4.0, 2026),
+            _mk(model, "old", "Old", ["fantasy"], 200, 4.0, 2012),
+        ]
+        sel = criteria.select(books, criteria.Criteria(prefer="most-read", limit=10), NOW, {})
+        assert [b.book_id for b in sel.shortlist] == ["old", "new"]
+
+    def test_most_read_has_no_wildcard_slot(self, criteria, model) -> None:
+        read = [
+            _read(model, "a1", "Alpha", 1, None),
+            _read(model, "a2", "Alpha", 2, None),
+            _read(model, "b1", "Beta", 1, None),
+            _read(model, "b2", "Beta", 2, None),
+            _read(model, "c1", "Gamma", 1, None),
+        ]
+        shelf = [
+            _series_book(model, "a3", "Alpha", 3, rating=4.8),
+            _series_book(model, "b3", "Beta", 3, rating=4.7),
+            _series_book(model, "c2", "Gamma", 2, rating=4.6),
+            _mk(model, "horror", "Horror", ["horror"], 200, 4.0, 2019),
+        ]
+        progress = criteria.build_series_progress(read)
+        plain = criteria.select(shelf, criteria.Criteria(limit=3), NOW, progress)
+        most = criteria.select(shelf, criteria.Criteria(prefer="most-read", limit=3), NOW, progress)
+        assert plain.shortlist[2].book_id == "horror"  # wildcard leaves the fantasy cluster
+        assert [b.book_id for b in most.shortlist] == ["a3", "b3", "c2"]

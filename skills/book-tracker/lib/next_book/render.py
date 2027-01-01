@@ -8,15 +8,16 @@ from __future__ import annotations
 import re
 
 from ..model import NormalizedBook
-from .criteria import Criteria, Selection, SeriesRedirect
+from .criteria import Criteria, Selection, SeriesRedirect, SeriesStanding
 
 _ROLES = ("Best match", "Strong alternative", "Wildcard")
 _MAX_MOODS = 5
 _MAX_REDIRECTS = 5
 
 
-def _role(index: int) -> str:
-    return _ROLES[index] if index < len(_ROLES) else f"Option {index + 1}"
+def _role(index: int, wildcard: bool = True) -> str:
+    roles = _ROLES if wildcard else _ROLES[:2]
+    return roles[index] if index < len(roles) else f"Option {index + 1}"
 
 
 def _fmt_pos(pos: float | None) -> str:
@@ -34,7 +35,19 @@ def _rating(book: NormalizedBook) -> str:
     return f"avg rating {book.average_rating:.2f}{count}"
 
 
-def _line(book: NormalizedBook, out_of_order: bool) -> list[str]:
+def _standing_line(standing: SeriesStanding) -> str:
+    count = f"{standing.books_read} book{'' if standing.books_read == 1 else 's'}"
+    through = _fmt_pos(standing.read_through)
+    if standing.last_finished is not None:
+        when = f"finished {through} on {standing.last_finished.date().isoformat()}"
+    else:
+        when = f"read through {through}"
+    return f"- you've read {count} in {standing.series} ({when})"
+
+
+def _line(
+    book: NormalizedBook, out_of_order: bool, standing: SeriesStanding | None = None
+) -> list[str]:
     pages = f"{book.pages}p" if book.pages is not None else "pages unknown"
     added = book.date_added.date().isoformat() if book.date_added else "date unknown"
     shelves = ", ".join(book.shelves) if book.shelves else "—"
@@ -46,6 +59,8 @@ def _line(book: NormalizedBook, out_of_order: bool) -> list[str]:
         parts.append(f"- moods: {', '.join(book.moods[:_MAX_MOODS])}")
     if book.series:
         parts.append(f"- series: {book.series} ({_fmt_pos(book.series_position)})")
+    if standing is not None:
+        parts.append(_standing_line(standing))
     if out_of_order:
         parts.append("- ⚠ out of series order — see **Series order** below")
     if book.url:
@@ -98,9 +113,17 @@ def _coverage(selection: Selection) -> str:
 
 def _shortlist(selection: Selection, level: str) -> list[str]:
     lines: list[str] = []
+    wildcard = selection.criteria.prefer != "most-read"
     for i, book in enumerate(selection.shortlist):
-        lines.append(f"{level} {i + 1}. {book.title} — {book.author}  _({_role(i)})_")
-        lines.extend(_line(book, book.book_id in selection.series_out_of_order))
+        role = _role(i, wildcard)
+        lines.append(f"{level} {i + 1}. {book.title} — {book.author}  _({role})_")
+        lines.extend(
+            _line(
+                book,
+                book.book_id in selection.series_out_of_order,
+                selection.series_standing.get(book.book_id),
+            )
+        )
         lines.append("")
     return lines
 
@@ -118,7 +141,9 @@ def render(selection: Selection, source_label: str) -> str:
     c = selection.criteria
     lines: list[str] = [f"# Next-book candidates ({source_label})", ""]
     lines.append(_coverage(selection))
-    if c.prefer != "none":
+    if c.prefer == "most-read":
+        lines.append("Preference: **most-read** (sequels to the series you've read most first).")
+    elif c.prefer != "none":
         lines.append(f"Preference: **{c.prefer}** (shelf age weighted).")
     if c.prefer_short:
         lines.append("Shorter books are favored.")

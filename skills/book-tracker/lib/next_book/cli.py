@@ -13,6 +13,7 @@ from ..sources import GOODREADS, HARDCOVER, LABELS, ConfigError, Library, Source
 from .criteria import (
     Criteria,
     Selection,
+    SeriesStanding,
     all_vocab_tokens,
     build_series_last_read,
     build_series_progress,
@@ -29,6 +30,10 @@ _NO_RATINGS_NOTE = (
     "ratings don't affect the ranking."
 )
 _NO_READ_SHELF_NOTE = "Your Read shelf couldn't be read, so no sequels could be found."
+_NO_READ_SHELF_RANK_NOTE = (
+    "Your Read shelf couldn't be read, so books couldn't be ranked by how much of their "
+    "series you've read."
+)
 
 
 def _load_vocab(path: Path = _VOCAB_PATH) -> dict[str, list[str]]:
@@ -117,9 +122,12 @@ def add_parser(subparsers: argparse._SubParsersAction) -> argparse.ArgumentParse
     )
     p.add_argument(
         "--prefer",
-        choices=("neglected", "recent", "none"),
+        choices=("neglected", "recent", "most-read", "none"),
         default="none",
-        help="Weight shelf age toward long-neglected or recently-added books.",
+        help=(
+            "neglected/recent weight shelf age; most-read puts sequels to the series "
+            "you've read the most of first."
+        ),
     )
     p.add_argument(
         "--prefer-short", action="store_true", help="Favor shorter books in the ranking."
@@ -207,8 +215,11 @@ def select_from(library: Library, args: argparse.Namespace, now: datetime) -> Se
     if not args.no_series_check and library.read is not None:
         progress = build_series_progress(library.read)
         last_read = build_series_last_read(library.read)
-    elif criteria.sequels:
-        notes.append(_NO_READ_SHELF_NOTE)
+    else:
+        if criteria.sequels:
+            notes.append(_NO_READ_SHELF_NOTE)
+        if criteria.prefer == "most-read":
+            notes.append(_NO_READ_SHELF_RANK_NOTE)
     selection = select_books(library.to_read, criteria, now, progress, last_read)
     selection.notes = notes + selection.notes
     return selection
@@ -221,13 +232,27 @@ def _load(name: str, args: argparse.Namespace) -> Library:
     return library
 
 
+def _standing_json(standing: SeriesStanding | None) -> dict[str, object] | None:
+    if standing is None:
+        return None
+    return {
+        "series": standing.series,
+        "booksRead": standing.books_read,
+        "readThrough": standing.read_through,
+        "lastFinished": standing.last_finished.isoformat() if standing.last_finished else None,
+    }
+
+
 def _selection_json(selection: Selection, source: str) -> dict[str, object]:
     return {
         "source": source,
         "fetchedCount": selection.fetched_count,
         "filteredCount": selection.filtered_count,
         "notes": selection.notes,
-        "shortlist": [b.to_dict() for b in selection.shortlist],
+        "shortlist": [
+            {**b.to_dict(), "seriesRead": _standing_json(selection.series_standing.get(b.book_id))}
+            for b in selection.shortlist
+        ],
         "needsEnrichment": [b.to_dict() for b in selection.unknown_pages],
         "needsFormatEnrichment": [b.to_dict() for b in selection.unknown_formats],
         "notOutYet": [b.to_dict() for b in selection.not_out_yet],
@@ -248,6 +273,8 @@ def run(args: argparse.Namespace, now: datetime) -> str:
     """Produce the report for the chosen source, or for both with ``--compare``."""
     if _wants_sequels(args) and args.no_series_check:
         raise ConfigError("Finding sequels needs the Read shelf; drop --no-series-check.")
+    if args.prefer == "most-read" and args.no_series_check:
+        raise ConfigError("--prefer most-read needs the Read shelf; drop --no-series-check.")
     if args.compare:
         missing = [n for n in (HARDCOVER, GOODREADS) if n not in sources.configured(args.export)]
         if missing:

@@ -164,6 +164,25 @@ class TestExitCodes:
         assert "Fetched 4 from the shelf" in out
 
 
+class TestMostReadOption:
+    def test_needs_the_read_shelf(self, cli, capsys) -> None:
+        assert cli.main(["next", "--prefer", "most-read", "--no-series-check"]) == 2
+        assert "needs the Read shelf" in capsys.readouterr().err
+
+    def test_json_reports_how_far_into_the_series(self, cli, next_cli, model, fake_load) -> None:
+        _, set_library = fake_load
+        read = [_book(model, "r1", "One (Saga, #1)"), _book(model, "r2", "Two (Saga, #2)")]
+        set_library("hardcover", [_book(model, "3", "Three (Saga, #3)")], read=read)
+        args = _args(cli, "--source", "hardcover", "--prefer", "most-read", "--json")
+        report = json.loads(next_cli.run(args, NOW))
+        assert report["shortlist"][0]["seriesRead"] == {
+            "series": "Saga",
+            "booksRead": 2,
+            "readThrough": 2.0,
+            "lastFinished": None,
+        }
+
+
 class TestSequelOptions:
     def test_read_window_implies_sequels_and_covers_the_whole_day(self, cli, next_cli) -> None:
         args = _args(cli, "--read-after", "2026-01-01", "--read-before", "2026-12-31")

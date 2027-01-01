@@ -237,3 +237,30 @@ class TestNewSections:
         out = render.render(selection, "Hardcover")
         assert "Shorter books are favored." in out
         assert "finished the book before it between 2026-01-01 and 2026-12-31." in out
+
+
+class TestSeriesStanding:
+    def test_standing_line_with_and_without_a_date(self, render, criteria, model) -> None:
+        dated = _book(model, "1", "Seventh", 200, ["mystery"])
+        undated = _book(model, "2", "Second", 200, ["mystery"])
+        selection = _selection(criteria, model, [dated, undated], [])
+        selection.series_standing = {
+            "1": criteria.SeriesStanding("Saga", 6, 6.0, datetime(2024, 12, 14, tzinfo=UTC)),
+            "2": criteria.SeriesStanding("Duo", 1, 1.0, None),
+        }
+        out = render.render(selection, "Hardcover")
+        assert "- you've read 6 books in Saga (finished #6 on 2024-12-14)" in out
+        assert "- you've read 1 book in Duo (read through #1)" in out
+
+    def test_most_read_preference_line(self, render, criteria, model) -> None:
+        selection = _selection(criteria, model, [], [])
+        selection.criteria = criteria.Criteria(prefer="most-read")
+        out = render.render(selection, "Hardcover")
+        assert "Preference: **most-read** (sequels to the series you've read most first)." in out
+
+    def test_most_read_labels_the_third_pick_plainly(self, render, criteria, model) -> None:
+        books = [_book(model, str(i), f"Book {i}", 200, ["mystery"]) for i in range(3)]
+        selection = _selection(criteria, model, books, [])
+        selection.criteria = criteria.Criteria(prefer="most-read")
+        out = render.render(selection, "Hardcover")
+        assert "_(Option 3)_" in out and "Wildcard" not in out

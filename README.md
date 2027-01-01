@@ -41,7 +41,7 @@ Works with your book tracker: [Hardcover](https://hardcover.app) through its API
 ```text
 book-tracker next [--source hardcover|goodreads] [--export PATH] [--compare]
                   [--genre NAME] [--format digital|physical|audio|owned] [--min-rating R]
-                  [--max-pages N] [--prefer neglected|recent] [--prefer-short]
+                  [--max-pages N] [--prefer neglected|recent|most-read] [--prefer-short]
                   [--sequels] [--read-after YYYY-MM-DD] [--read-before YYYY-MM-DD]
 ```
 

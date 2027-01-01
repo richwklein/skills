@@ -42,6 +42,7 @@ book-tracker next [--source hardcover|goodreads] [--export PATH] [--compare] [fi
 | shorter reads, "something quick" (a soft preference, not a cutoff) | `--prefer-short` |
 | next book in a series I've started, a sequel | `--sequels` |
 | sequel to something I read last year | `--read-after 2026-01-01 --read-before 2026-12-31` (implies `--sequels`) |
+| sequel in the series I've read the most of | `--sequels --prefer most-read` |
 | how many to show | `--limit 3` (default) |
 | ignore series order entirely | `--no-series-check` |
 | compare Hardcover with Goodreads | `--compare` (needs both sources configured) |
@@ -66,8 +67,11 @@ recent additions (`--prefer recent`).
 reader has started: later than anything they've read in it, with the book before it
 read. `--read-after` and `--read-before` narrow that to series whose furthest-read book
 was finished in the window; a series with no finish date for that book is left out and
-counted in a note. Sequels need the Read shelf, so they can't combine with
-`--no-series-check`. Resolve "last year" and similar phrases to dates from today's date.
+counted in a note. `--prefer most-read` ranks sequels by how many books the reader has
+read in their series, ahead of rating and everything else, and shows them in that order
+with no wildcard slot. Sequels and `most-read` need
+the Read shelf, so they can't combine with `--no-series-check`. Resolve "last year" and
+similar phrases to dates from today's date.
 
 **Release dates.** Books that haven't come out yet never make the shortlist; they're
 listed under **Not out yet**.
@@ -89,6 +93,8 @@ Well-formed Markdown (or JSON with `--json`):
   of the request (for example the rating filter on the Goodreads export). Pass these on.
 - **Shortlist**: numbered candidates, each with average rating (and how many ratings),
   page count, date added, shelves, moods (Hardcover), series and position, and a link.
+  A book that continues a series the reader has started also says how many books
+  they've read in it and when they finished the furthest one.
   Roles: best match, strong alternative, wildcard. A shortlisted book that is out of
   series order is flagged inline and points at the **Series order** section.
 - A coverage line (`Fetched N; matched M; showing K`).
