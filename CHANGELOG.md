@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.6.0](https://github.com/richwklein/skills/compare/v1.5.2...v1.6.0) (2027-01-01)
+
+
+### Features
+
+* **prepare-image:** add height, aspect, fit and position options ([#68](https://github.com/richwklein/skills/issues/68)) ([b5714e1](https://github.com/richwklein/skills/commit/b5714e157813ec6736adbf061ae7e3ae02aeb5f7))
+* **repo-template-audit:** detect and apply immutable releases setting ([#65](https://github.com/richwklein/skills/issues/65)) ([fc5045a](https://github.com/richwklein/skills/commit/fc5045ab432adbed3fe0b403e7d3fdd5cd046e4c))
+
+
+### Miscellaneous Chores
+
+* **deps:** refresh lockfile ([#61](https://github.com/richwklein/skills/issues/61)) ([7538718](https://github.com/richwklein/skills/commit/7538718678a0ffc4c19608ed61553516d09c9c40))
+* **deps:** refresh lockfile ([#67](https://github.com/richwklein/skills/issues/67)) ([078fab0](https://github.com/richwklein/skills/commit/078fab0fb5284d72f6ea05684c152c3bfdf0b2ee))
+* **deps:** refresh tooling and package discovery ([#56](https://github.com/richwklein/skills/issues/56)) ([983131d](https://github.com/richwklein/skills/commit/983131d66c8cb250ec09144d5e4efe37801bb26d))
+
 ## [1.5.2](https://github.com/richwklein/skills/compare/v1.5.1...v1.5.2) (2026-09-05)
 
 
