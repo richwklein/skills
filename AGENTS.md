@@ -59,3 +59,11 @@ Run `/repo-template-audit richwklein/repo-template-base` to check that template-
 ## Skill authoring
 
 See [CONVENTIONS.md](CONVENTIONS.md) for the full skill authoring specification (uses RFC 2119 language).
+
+## Architecture decision records
+
+ADRs under `docs/architecture/decisions/` are task-specific reference material. Do not load them into context at session startup or read the whole directory by default.
+
+When a task evaluates or changes a skill's architecture or repository-wide tooling, or explicitly references an ADR, scan the [decision index](docs/architecture/decisions/index.md) for applicable titles, then read only the relevant records. Follow links to additional records only when needed to resolve a constraint or supersession. Check each record's status: Proposed drafts provide context, not approved requirements.
+
+Skip ADR discovery for dependency bumps, formatting, and isolated fixes that do not affect an architectural decision. Use plain links for discovery; do not add automatic imports of ADR contents to agent instruction files.
