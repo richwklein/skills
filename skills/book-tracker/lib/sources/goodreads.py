@@ -74,6 +74,7 @@ def book_from_row(row: dict[str, str]) -> NormalizedBook:
         published=_int_or_none(row.get("Original Publication Year"))
         or _int_or_none(row.get("Year Published")),
         date_added=_date_or_none(row.get("Date Added")),
+        date_read=_date_or_none(row.get("Date Read")),
         my_rating=_float(row.get("My Rating")),
         shelves=_shelves(row),
         url=BOOK_URL.format(book_id) if book_id else "",

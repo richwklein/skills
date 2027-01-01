@@ -209,3 +209,31 @@ class TestCompare:
             ("Goodreads export", _selection(criteria, model, [_book(model, "b", "B", 1, [])], [])),
         ]
         assert "No book made every shortlist" in render.render_compare(results)
+
+
+class TestNewSections:
+    def test_not_out_yet_section(self, render, criteria, model) -> None:
+        from datetime import date
+
+        soon = _book(model, "1", "Soon", 200, ["fantasy"])
+        soon.release_date = date(2027, 6, 15)
+        year_only = _book(model, "2", "Someday", 200, ["fantasy"])
+        year_only.published = 2028
+        selection = _selection(criteria, model, [], [])
+        selection.not_out_yet = [soon, year_only]
+        out = render.render(selection, "Hardcover")
+        assert "## Not out yet" in out
+        assert "- Soon — Author · comes out 2027-06-15" in out
+        assert "- Someday — Author · comes out in 2028" in out
+
+    def test_sequel_scope_and_short_preference(self, render, criteria, model) -> None:
+        selection = _selection(criteria, model, [], [])
+        selection.criteria = criteria.Criteria(
+            sequels=True,
+            prefer_short=True,
+            read_after=datetime(2026, 1, 1, tzinfo=UTC),
+            read_before=datetime(2026, 12, 31, 23, 59, tzinfo=UTC),
+        )
+        out = render.render(selection, "Hardcover")
+        assert "Shorter books are favored." in out
+        assert "finished the book before it between 2026-01-01 and 2026-12-31." in out

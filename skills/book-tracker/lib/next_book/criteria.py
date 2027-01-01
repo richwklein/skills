@@ -22,23 +22,31 @@ _AGE_SATURATION_YEARS = 5.0
 # An average resting on few ratings is pulled toward the shelf's typical rating; it
 # counts fully only once it rests on well over this many ratings.
 _RATING_PRIOR_COUNT = 25
+# With --prefer-short, shorter books gain up to this much; length stops mattering
+# past the cap.
+_W_LENGTH = 0.3
+_LENGTH_CAP_PAGES = 800
 # Flat penalty for a book that comes later in a series than the reader has reached.
-# It exceeds the maximum reachable positive score (rating + age + fit <= 1.0), so an
-# out-of-order book always sorts below any in-order/standalone one without being
+# It exceeds the maximum reachable positive score (rating + age + fit + length <= 1.3),
+# so an out-of-order book always sorts below any in-order/standalone one without being
 # removed — a mis-tagged standalone or a thin shelf can still surface it.
-_SERIES_ORDER_PENALTY = 1.0
+_SERIES_ORDER_PENALTY = 2.0
 
 # Series progress: canonical series key -> the set of positions the reader has finished
 # (from the read shelf). Empty/omitted means "no read-shelf data" — every book is then
 # treated as in order, so the feature degrades cleanly when the check is skipped.
 SeriesProgress = dict[str, set[float]]
+# Series key -> when the reader finished its furthest-read entry (None if unrecorded).
+SeriesLastRead = dict[str, datetime | None]
 
 __all__ = [
     "Criteria",
     "Selection",
+    "SeriesLastRead",
     "SeriesProgress",
     "SeriesRedirect",
     "all_vocab_tokens",
+    "build_series_last_read",
     "build_series_progress",
     "expand_genres",
     "normalize_tag",
@@ -57,6 +65,22 @@ def build_series_progress(read_books: list[NormalizedBook]) -> SeriesProgress:
         for name, position in book.all_series():
             progress.setdefault(series_key(name), set()).add(position)
     return progress
+
+
+def build_series_last_read(read_books: list[NormalizedBook]) -> SeriesLastRead:
+    """Map each started series to when the reader finished its furthest-read entry."""
+
+    def rank(position: float, finished: datetime | None) -> tuple[float, float]:
+        return position, finished.timestamp() if finished else float("-inf")
+
+    furthest: dict[str, tuple[float, datetime | None]] = {}
+    for book in read_books:
+        for name, position in book.all_series():
+            key = series_key(name)
+            current = furthest.get(key)
+            if current is None or rank(position, book.date_read) > rank(*current):
+                furthest[key] = (position, book.date_read)
+    return {key: finished for key, (_, finished) in furthest.items()}
 
 
 def expand_genres(requested: list[str], vocab: dict[str, list[str]]) -> set[str]:
@@ -106,6 +130,12 @@ class Criteria:
     format_tokens: set[str] = field(default_factory=set)
     format_vocab_tokens: set[str] = field(default_factory=set)
     prefer: str = "none"  # "neglected" | "recent" | "none"
+    prefer_short: bool = False
+    # Only the next unread book in series the reader has started; with a read window,
+    # only series whose furthest-read entry was finished inside it.
+    sequels: bool = False
+    read_after: datetime | None = None
+    read_before: datetime | None = None
     limit: int = 3
 
 
@@ -142,6 +172,8 @@ class Selection:
     series_redirects: list[SeriesRedirect] = field(default_factory=list)
     # Plain-language caveats about this run, e.g. a filter the source couldn't apply.
     notes: list[str] = field(default_factory=list)
+    # Books that match but come out after today, kept off the shortlist.
+    not_out_yet: list[NormalizedBook] = field(default_factory=list)
 
 
 def _read_max(book: NormalizedBook, progress: SeriesProgress) -> float | None:
@@ -170,6 +202,25 @@ def _is_out_of_order(book: NormalizedBook, progress: SeriesProgress) -> bool:
     if book.series_key is None or p is None:
         return False
     return not _in_order_at(book.series_key, p, progress)
+
+
+def _sequel_series(book: NormalizedBook, progress: SeriesProgress) -> list[str]:
+    """Series where this book is the next unread step: started, past what's read, in order."""
+    keys = []
+    for name, position in book.all_series():
+        key = series_key(name)
+        read = progress.get(key)
+        if read and position > max(read) and _in_order_at(key, position, progress):
+            keys.append(key)
+    return keys
+
+
+def _finished_in_window(finished: datetime | None, criteria: Criteria) -> bool:
+    if finished is None:
+        return False
+    if criteria.read_after is not None and finished < criteria.read_after:
+        return False
+    return criteria.read_before is None or finished <= criteria.read_before
 
 
 def _genre_match(book: NormalizedBook, tokens: set[str]) -> bool:
@@ -272,6 +323,12 @@ def _rating_component(book: NormalizedBook, prior: float | None) -> float:
     return weighted / 5.0
 
 
+def _length_component(book: NormalizedBook) -> float:
+    if book.pages is None:
+        return 0.5
+    return 1.0 - min(book.pages, _LENGTH_CAP_PAGES) / _LENGTH_CAP_PAGES
+
+
 def score_book(
     book: NormalizedBook,
     criteria: Criteria,
@@ -284,6 +341,8 @@ def score_book(
     age = _age_component(book, criteria.prefer, now)
     fit = 1.0 if criteria.genre_tokens and _genre_match(book, criteria.genre_tokens) else 0.0
     score = _W_RATING * rating + _W_AGE * age + _W_FIT * fit
+    if criteria.prefer_short:
+        score += _W_LENGTH * _length_component(book)
     if progress is not None and _is_out_of_order(book, progress):
         score -= _SERIES_ORDER_PENALTY
     return score
@@ -367,20 +426,61 @@ def _series_redirects(
     return redirects
 
 
+def _wanted_sequel(
+    book: NormalizedBook, criteria: Criteria, progress: SeriesProgress, last_read: SeriesLastRead
+) -> bool | None:
+    """Whether a book is a sequel the request asks for; ``None`` when only a missing
+    finish date for the book before it keeps it out."""
+    keys = _sequel_series(book, progress)
+    if not keys:
+        return False
+    if criteria.read_after is None and criteria.read_before is None:
+        return True
+    finished = [last_read.get(key) for key in keys]
+    if any(_finished_in_window(f, criteria) for f in finished):
+        return True
+    return None if all(f is None for f in finished) else False
+
+
+def _undated_note(count: int) -> str:
+    if count == 1:
+        return "1 possible sequel was left out because the book before it has no finish date."
+    return (
+        f"{count} possible sequels were left out because the books before them have no finish date."
+    )
+
+
 def select(
     books: list[NormalizedBook],
     criteria: Criteria,
     now: datetime,
     progress: SeriesProgress | None = None,
+    last_read: SeriesLastRead | None = None,
 ) -> Selection:
     # ``None`` means the series-order check is off (no read-shelf data): score, flag, and
-    # redirect all no-op. An empty dict means the read shelf WAS read and simply holds
-    # nothing for these series, so an unstarted series is genuinely out of order.
+    # redirect all no-op, and a sequels request finds nothing. An empty dict means the
+    # read shelf WAS read and simply holds nothing for these series, so an unstarted
+    # series is genuinely out of order.
+    today = now.date()
     filtered: list[NormalizedBook] = []
     unknown_pages: list[NormalizedBook] = []
     unknown_formats: list[NormalizedBook] = []
+    not_out_yet: list[NormalizedBook] = []
+    undated_sequels = 0
     for book in books:
+        wanted = (
+            _wanted_sequel(book, criteria, progress or {}, last_read or {})
+            if criteria.sequels
+            else True
+        )
         passed, page_unknown, format_unknown = _passes(book, criteria)
+        if not wanted:
+            undated_sequels += wanted is None and passed
+            continue
+        if not book.released_by(today):
+            if passed:
+                not_out_yet.append(book)
+            continue
         if page_unknown:
             unknown_pages.append(book)
         if format_unknown:
@@ -398,23 +498,20 @@ def select(
         reverse=True,
     )
     shortlist = _shape(scored, criteria.limit)
-    if progress is None:
-        return Selection(
-            fetched_count=len(books),
-            filtered_count=len(filtered),
-            shortlist=shortlist,
-            unknown_pages=unknown_pages,
-            criteria=criteria,
-            unknown_formats=unknown_formats,
-        )
-    out_of_order = [b for b in scored if _is_out_of_order(b, progress)]
-    return Selection(
+    selection = Selection(
         fetched_count=len(books),
         filtered_count=len(filtered),
         shortlist=shortlist,
         unknown_pages=unknown_pages,
         criteria=criteria,
         unknown_formats=unknown_formats,
-        series_out_of_order={b.book_id for b in shortlist if _is_out_of_order(b, progress)},
-        series_redirects=_series_redirects(books, out_of_order, progress),
+        notes=[_undated_note(undated_sequels)] if undated_sequels else [],
+        not_out_yet=not_out_yet,
     )
+    if progress is not None:
+        out_of_order = [b for b in scored if _is_out_of_order(b, progress)]
+        selection.series_out_of_order = {
+            b.book_id for b in shortlist if _is_out_of_order(b, progress)
+        }
+        selection.series_redirects = _series_redirects(books, out_of_order, progress)
+    return selection

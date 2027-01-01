@@ -30,10 +30,10 @@ including deleting it, so suggest replacing it with a read-only one.
 - The reader's **lists**, which act as shelves: a list named "Fantasy" or "Owned"
   matches `--genre fantasy` or `--format owned`. Lists imported from Goodreads keep
   their shelf names.
-- Per book: date added, the reader's rating, page count, release year, ISBN,
+- Per book: date added, the reader's rating, page count, release date, ISBN,
   community average rating and how many ratings it rests on, community genre and mood
   tags, series and position, the owned field, and the format of the edition on the
-  shelf.
+  shelf. Read books also carry when the reader last finished them.
 
 A run makes about four requests, plus one more for every 500 books on a shelf, well
 within Hardcover's rate limits.

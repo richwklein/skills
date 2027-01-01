@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from functools import cached_property
 
 
@@ -74,6 +74,10 @@ class NormalizedBook:
     # Community tags (Hardcover only).
     genres: list[str] = field(default_factory=list)
     moods: list[str] = field(default_factory=list)
+    # First release date, when the source has one (Hardcover only).
+    release_date: date | None = None
+    # When the reader last finished the book (read shelf only).
+    date_read: datetime | None = None
 
     @cached_property
     def shelf_tokens(self) -> frozenset[str]:
@@ -103,6 +107,12 @@ class NormalizedBook:
         )
         return primary + self.other_series
 
+    def released_by(self, today: date) -> bool:
+        """False only when the source says the book comes out after ``today``."""
+        if self.release_date is not None:
+            return self.release_date <= today
+        return self.published is None or self.published <= today.year
+
     def to_dict(self) -> dict[str, object]:
         return {
             "id": self.book_id,
@@ -122,5 +132,7 @@ class NormalizedBook:
             "editionFormats": self.edition_formats,
             "series": self.series,
             "seriesPosition": self.series_position,
+            "releaseDate": self.release_date.isoformat() if self.release_date else None,
+            "dateRead": self.date_read.isoformat() if self.date_read else None,
             "url": self.url,
         }

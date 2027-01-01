@@ -374,3 +374,87 @@ class TestRedirectAcrossSeries:
         high = _series_book(model, "high", "High Series", 3, rating=4.8)
         sel = criteria.select([low, high], criteria.Criteria(limit=10), NOW, progress={})
         assert [r.series for r in sel.series_redirects] == ["High Series", "Low Series"]
+
+
+class TestNotOutYet:
+    def test_unreleased_books_leave_the_shortlist(self, criteria, model) -> None:
+        from datetime import date
+
+        soon = _mk(model, "soon", "Soon", ["fantasy"], 200, 4.9, 2025)
+        soon.release_date = date(2026, 12, 1)
+        later_sf = _mk(model, "sf", "Later SF", ["science-fiction"], 200, 4.9, 2025)
+        later_sf.release_date = date(2027, 3, 1)
+        out = _mk(model, "out", "Out", ["fantasy"], 200, 4.0, 2025)
+        crit = criteria.Criteria(genre_tokens={"fantasy"}, limit=10)
+        sel = criteria.select([soon, later_sf, out], crit, NOW)
+        assert [b.book_id for b in sel.shortlist] == ["out"]
+        assert [b.book_id for b in sel.not_out_yet] == ["soon"]  # the sci-fi didn't match
+
+
+def _read(model, gid, series, pos, finished):
+    book = _series_book(model, gid, series, pos)
+    book.date_read = finished
+    return book
+
+
+class TestSequels:
+    def _shelf(self, model):
+        return [
+            _series_book(model, "a3", "Alpha", 3),
+            _series_book(model, "a4", "Alpha", 4),
+            _series_book(model, "b1", "Beta", 1),
+            _mk(model, "solo", "Solo", ["fantasy"], 200, 4.9, 2019),
+        ]
+
+    def _select(self, criteria, model, read, **kwargs):
+        crit = criteria.Criteria(sequels=True, limit=10, **kwargs)
+        return criteria.select(
+            self._shelf(model),
+            crit,
+            NOW,
+            criteria.build_series_progress(read),
+            criteria.build_series_last_read(read),
+        )
+
+    def test_only_the_next_book_in_started_series(self, criteria, model) -> None:
+        read = [_read(model, "r2", "Alpha", 2, datetime(2026, 5, 1, tzinfo=UTC))]
+        sel = self._select(criteria, model, read)
+        assert [b.book_id for b in sel.shortlist] == ["a3"]
+
+    def test_read_window(self, criteria, model) -> None:
+        read = [_read(model, "r2", "Alpha", 2, datetime(2026, 5, 1, tzinfo=UTC))]
+        inside = self._select(criteria, model, read, read_after=datetime(2026, 1, 1, tzinfo=UTC))
+        outside = self._select(criteria, model, read, read_after=datetime(2026, 6, 1, tzinfo=UTC))
+        assert [b.book_id for b in inside.shortlist] == ["a3"]
+        assert outside.shortlist == [] and outside.notes == []
+
+    def test_missing_finish_date_is_noted(self, criteria, model) -> None:
+        read = [_read(model, "r2", "Alpha", 2, None)]
+        sel = self._select(criteria, model, read, read_before=datetime(2026, 12, 31, tzinfo=UTC))
+        assert sel.shortlist == []
+        assert sel.notes == [
+            "1 possible sequel was left out because the book before it has no finish date."
+        ]
+
+    def test_no_read_shelf_finds_nothing(self, criteria, model) -> None:
+        crit = criteria.Criteria(sequels=True, limit=10)
+        assert criteria.select(self._shelf(model), crit, NOW, None).shortlist == []
+
+    def test_last_read_uses_the_furthest_entry(self, criteria, model) -> None:
+        read = [
+            _read(model, "r1", "Alpha", 1, datetime(2026, 9, 1, tzinfo=UTC)),
+            _read(model, "r2", "Alpha", 2, datetime(2025, 3, 1, tzinfo=UTC)),
+        ]
+        assert criteria.build_series_last_read(read) == {"alpha": datetime(2025, 3, 1, tzinfo=UTC)}
+
+
+class TestPreferShort:
+    def test_shorter_books_rise(self, criteria, model) -> None:
+        books = [
+            _mk(model, "long", "Long", ["fantasy"], 650, 4.2, 2012),
+            _mk(model, "short", "Short", ["fantasy"], 160, 4.2, 2016),
+        ]
+        plain = criteria.select(books, criteria.Criteria(limit=10), NOW)
+        short = criteria.select(books, criteria.Criteria(prefer_short=True, limit=10), NOW)
+        assert [b.book_id for b in plain.shortlist] == ["long", "short"]
+        assert [b.book_id for b in short.shortlist] == ["short", "long"]

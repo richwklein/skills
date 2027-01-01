@@ -41,7 +41,8 @@ Works with your book tracker: [Hardcover](https://hardcover.app) through its API
 ```text
 book-tracker next [--source hardcover|goodreads] [--export PATH] [--compare]
                   [--genre NAME] [--format digital|physical|audio|owned] [--min-rating R]
-                  [--max-pages N] [--prefer neglected|recent]
+                  [--max-pages N] [--prefer neglected|recent] [--prefer-short]
+                  [--sequels] [--read-after YYYY-MM-DD] [--read-before YYYY-MM-DD]
 ```
 
 Ask naturally ("what should I read next", "pick a short sci-fi I've been ignoring") and the skill maps your request onto the deterministic `book-tracker` script, then enriches the shortlist via Open Library. Set `HARDCOVER_TOKEN` to a Hardcover personal access token ([read-only permissions](https://hardcover.app/account/api/keys/new?scope=read:me:content+read:library+read:lists+read:catalog) are enough), and/or point `GOODREADS_EXPORT_CSV` at the file from Goodreads' **My Books → Import and export → Export Library**. With both set, `--compare` shows each source's picks side by side.

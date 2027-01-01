@@ -5,8 +5,9 @@ description: >
   the reader's next book from their Want to Read shelf, applying request-time criteria
   and preferring a shelf book unless none reasonably match. Use when the user asks "what
   should I read next", "pick my next book", wants a book off their Want to Read / to-read
-  shelf, asks for filters like "sci-fi under 300 pages I've been ignoring" or "highest-rated
-  book I've been meaning to read", or wants to compare picks from Hardcover and Goodreads.
+  shelf, asks for filters like "sci-fi under 300 pages I've been ignoring", "highest-rated
+  book I've been meaning to read", or "a sequel to something I read last year", or wants
+  to compare picks from Hardcover and Goodreads.
 ---
 
 # book-tracker

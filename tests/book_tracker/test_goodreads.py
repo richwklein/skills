@@ -39,6 +39,11 @@ class TestReadExport:
         }
         assert goodreads.book_from_row(row).author == "Jo Hill"
 
+    def test_date_read_on_read_shelf(self, goodreads, export_path) -> None:
+        library, books = _books(goodreads, export_path)
+        assert library.read[0].date_read.date().isoformat() == "2021-05-02"
+        assert books["101"].date_read is None
+
     def test_isbn_falls_back_to_isbn10(self, goodreads, export_path) -> None:
         _, books = _books(goodreads, export_path)
         assert books["301"].isbn == "0000000029"

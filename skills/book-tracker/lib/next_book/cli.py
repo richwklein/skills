@@ -10,7 +10,14 @@ from pathlib import Path
 
 from .. import sources
 from ..sources import GOODREADS, HARDCOVER, LABELS, ConfigError, Library, SourceError
-from .criteria import Criteria, Selection, all_vocab_tokens, build_series_progress, expand_genres
+from .criteria import (
+    Criteria,
+    Selection,
+    all_vocab_tokens,
+    build_series_last_read,
+    build_series_progress,
+    expand_genres,
+)
 from .criteria import select as select_books
 from .render import render, render_compare
 
@@ -21,6 +28,7 @@ _NO_RATINGS_NOTE = (
     "{label} has no community ratings, so the minimum-rating filter was skipped and "
     "ratings don't affect the ranking."
 )
+_NO_READ_SHELF_NOTE = "Your Read shelf couldn't be read, so no sequels could be found."
 
 
 def _load_vocab(path: Path = _VOCAB_PATH) -> dict[str, list[str]]:
@@ -114,6 +122,26 @@ def add_parser(subparsers: argparse._SubParsersAction) -> argparse.ArgumentParse
         help="Weight shelf age toward long-neglected or recently-added books.",
     )
     p.add_argument(
+        "--prefer-short", action="store_true", help="Favor shorter books in the ranking."
+    )
+    p.add_argument(
+        "--sequels",
+        action="store_true",
+        help="Only the next unread book in series you've started.",
+    )
+    p.add_argument(
+        "--read-after",
+        type=_parse_date,
+        metavar="YYYY-MM-DD",
+        help="Sequels to series whose latest read book you finished on or after this date.",
+    )
+    p.add_argument(
+        "--read-before",
+        type=_parse_date,
+        metavar="YYYY-MM-DD",
+        help="Sequels to series whose latest read book you finished on or before this date.",
+    )
+    p.add_argument(
         "--limit", type=int, default=3, metavar="K", help="How many to show (default 3)."
     )
     p.add_argument(
@@ -140,6 +168,9 @@ def _criteria_from_args(
     if args.added_years_ago is not None:
         cutoff = now - timedelta(days=args.added_years_ago * 365.25)
         added_before = min(added_before, cutoff) if added_before else cutoff
+    read_before = args.read_before
+    if read_before is not None:
+        read_before = read_before + timedelta(days=1) - timedelta(microseconds=1)
     return Criteria(
         genre_tokens=expand_genres(args.genre, vocab),
         format_tokens=expand_genres(args.format, format_vocab),
@@ -154,8 +185,16 @@ def _criteria_from_args(
         added_after=args.added_after,
         unrated=args.unrated,
         prefer=args.prefer,
+        prefer_short=args.prefer_short,
+        sequels=_wants_sequels(args),
+        read_after=args.read_after,
+        read_before=read_before,
         limit=args.limit,
     )
+
+
+def _wants_sequels(args: argparse.Namespace) -> bool:
+    return bool(args.sequels or args.read_after or args.read_before)
 
 
 def select_from(library: Library, args: argparse.Namespace, now: datetime) -> Selection:
@@ -164,11 +203,14 @@ def select_from(library: Library, args: argparse.Namespace, now: datetime) -> Se
     if criteria.min_rating is not None and not library.has_community_ratings:
         criteria.min_rating = None
         notes.append(_NO_RATINGS_NOTE.format(label=LABELS[library.source]))
-    progress = None
+    progress = last_read = None
     if not args.no_series_check and library.read is not None:
         progress = build_series_progress(library.read)
-    selection = select_books(library.to_read, criteria, now, progress)
-    selection.notes = notes
+        last_read = build_series_last_read(library.read)
+    elif criteria.sequels:
+        notes.append(_NO_READ_SHELF_NOTE)
+    selection = select_books(library.to_read, criteria, now, progress, last_read)
+    selection.notes = notes + selection.notes
     return selection
 
 
@@ -188,6 +230,7 @@ def _selection_json(selection: Selection, source: str) -> dict[str, object]:
         "shortlist": [b.to_dict() for b in selection.shortlist],
         "needsEnrichment": [b.to_dict() for b in selection.unknown_pages],
         "needsFormatEnrichment": [b.to_dict() for b in selection.unknown_formats],
+        "notOutYet": [b.to_dict() for b in selection.not_out_yet],
         "seriesOutOfOrder": sorted(selection.series_out_of_order),
         "seriesRedirects": [
             {
@@ -203,6 +246,8 @@ def _selection_json(selection: Selection, source: str) -> dict[str, object]:
 
 def run(args: argparse.Namespace, now: datetime) -> str:
     """Produce the report for the chosen source, or for both with ``--compare``."""
+    if _wants_sequels(args) and args.no_series_check:
+        raise ConfigError("Finding sequels needs the Read shelf; drop --no-series-check.")
     if args.compare:
         missing = [n for n in (HARDCOVER, GOODREADS) if n not in sources.configured(args.export)]
         if missing:

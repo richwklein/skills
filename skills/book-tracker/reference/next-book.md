@@ -39,6 +39,9 @@ book-tracker next [--source hardcover|goodreads] [--export PATH] [--compare] [fi
 | digital / physical / audio | `--format digital` (also `physical`, `audio`, `owned`, `library`; repeatable) |
 | "been ignoring" (unrated) | `--unrated` |
 | long-neglected vs fresh interest | `--prefer neglected` / `--prefer recent` |
+| shorter reads, "something quick" (a soft preference, not a cutoff) | `--prefer-short` |
+| next book in a series I've started, a sequel | `--sequels` |
+| sequel to something I read last year | `--read-after 2026-01-01 --read-before 2026-12-31` (implies `--sequels`) |
 | how many to show | `--limit 3` (default) |
 | ignore series order entirely | `--no-series-check` |
 | compare Hardcover with Goodreads | `--compare` (needs both sources configured) |
@@ -58,6 +61,16 @@ from a handful of ratings as weak. `--min-rating` compares the plain average.
 
 **Ties** go to the book that has been on the shelf longest, unless the request prefers
 recent additions (`--prefer recent`).
+
+**Sequels.** `--sequels` keeps only books that are the next unread step in a series the
+reader has started: later than anything they've read in it, with the book before it
+read. `--read-after` and `--read-before` narrow that to series whose furthest-read book
+was finished in the window; a series with no finish date for that book is left out and
+counted in a note. Sequels need the Read shelf, so they can't combine with
+`--no-series-check`. Resolve "last year" and similar phrases to dates from today's date.
+
+**Release dates.** Books that haven't come out yet never make the shortlist; they're
+listed under **Not out yet**.
 
 **Genres.** `--genre` matches the reader's own shelves (Goodreads) or lists (Hardcover),
 and on Hardcover also the community genre tags.
@@ -84,6 +97,9 @@ Well-formed Markdown (or JSON with `--json`):
   the earliest still-unread entry on the Want to Read shelf to pick it up from (in any
   series that book belongs to), then how many more there are; `--json` lists them all.
   Present this so the user can course-correct; don't lead with a demoted book.
+- **Not out yet**: books that match the request but come out after today, with their
+  release date (or year). Mention them only if the user would care, for example a
+  sequel they're waiting on.
 - **Needs enrichment (page count unknown)**: only when a page filter is set and a
   matching book has no page count. Look these up before excluding them.
 - **Needs enrichment (format/availability unknown)**: only when `--format` is set and

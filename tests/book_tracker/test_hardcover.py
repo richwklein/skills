@@ -93,6 +93,16 @@ class TestFetchLibrary:
         assert book.edition_formats == ["Kindle Edition", "ebook"]
         assert book.url == "https://hardcover.app/books/book-11"
 
+    def test_release_and_read_dates(self, hardcover) -> None:
+        upcoming = _user_book(11, "Soon")
+        upcoming["book"]["release_date"] = "2027-06-15"
+        finished = _user_book(12, "Done", last_read_date="2026-12-04")
+        api = FakeApi(want=[upcoming], read=[finished])
+        library = hardcover.fetch_library(TOKEN, post=api)
+        assert library.to_read[0].release_date.isoformat() == "2027-06-15"
+        assert library.read[0].date_read.date().isoformat() == "2026-12-04"
+        assert library.to_read[0].date_read is None
+
     def test_author_records_for_one_person_collapse(self, hardcover) -> None:
         contributions = [
             {"contribution": None, "author": {"name": "K.D.  Writer"}},

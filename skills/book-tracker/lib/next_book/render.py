@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 
 from ..model import NormalizedBook
-from .criteria import Selection, SeriesRedirect
+from .criteria import Criteria, Selection, SeriesRedirect
 
 _ROLES = ("Best match", "Strong alternative", "Wildcard")
 _MAX_MOODS = 5
@@ -69,6 +69,25 @@ def _redirect_line(redirect: SeriesRedirect) -> str:
     )
 
 
+def _sequel_scope(c: Criteria) -> str:
+    scope = "Only the next unread book in series you've started"
+    after = c.read_after.date().isoformat() if c.read_after else None
+    before = c.read_before.date().isoformat() if c.read_before else None
+    if after and before:
+        return f"{scope}, where you finished the book before it between {after} and {before}."
+    if after:
+        return f"{scope}, where you finished the book before it on or after {after}."
+    if before:
+        return f"{scope}, where you finished the book before it on or before {before}."
+    return f"{scope}."
+
+
+def _release(book: NormalizedBook) -> str:
+    if book.release_date is not None:
+        return book.release_date.isoformat()
+    return f"in {book.published}"
+
+
 def _coverage(selection: Selection) -> str:
     return (
         f"Fetched {selection.fetched_count} from the shelf; "
@@ -101,6 +120,10 @@ def render(selection: Selection, source_label: str) -> str:
     lines.append(_coverage(selection))
     if c.prefer != "none":
         lines.append(f"Preference: **{c.prefer}** (shelf age weighted).")
+    if c.prefer_short:
+        lines.append("Shorter books are favored.")
+    if c.sequels:
+        lines.append(_sequel_scope(c))
     lines.append("")
     for note in selection.notes:
         lines.append(f"> {note}")
@@ -129,6 +152,15 @@ def render(selection: Selection, source_label: str) -> str:
             lines.append(_redirect_line(redirect))
         if (hidden := len(selection.series_redirects) - _MAX_REDIRECTS) > 0:
             lines.append(f"- …and {hidden} more series (see `--json` for all).")
+        lines.append("")
+
+    if selection.not_out_yet:
+        lines.append("## Not out yet")
+        lines.append("")
+        lines.append("These match your request but haven't been released, so they're left out:")
+        lines.append("")
+        for book in selection.not_out_yet:
+            lines.append(f"- {book.title} — {book.author} · comes out {_release(book)}")
         lines.append("")
 
     if selection.unknown_pages:

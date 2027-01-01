@@ -30,6 +30,7 @@ Read from two sources. Filtering, scoring, the series-order check, and output st
 - **Edition format:** use the edition's format label and its reading format (print, audiobook, or ebook).
 - **Tags:** keep community genre and mood tags on each book for filtering and for the agent.
 - **Ratings:** rank by the community average weighted by how many ratings it rests on. Pull each average toward the shelf's typical rating as if it had 25 more ratings at that value, and score a book with no ratings at the typical rating. A single 5-star rating then can't lead the shortlist. The minimum-rating filter still uses the plain average.
+- **Dates:** keep each book's release date, and the last read date for read books. A release date after today keeps a book off the shortlist and lists it as not out yet. The read date of a series' furthest-read book decides sequel read windows.
 
 The token needs only read permissions: `read:me:content`, `read:library`, `read:lists`, and `read:catalog`. Tokens created before August 2026 have full access, so the setup docs recommend a read-only token and link to Hardcover's new-token form with those permissions already ticked. When Hardcover answers a missing permission with `403 insufficient_scope`, report the permission in plain words and give that link, with the missing permission added. Rely on that response rather than checking permissions up front, since Hardcover names what is missing. A mode that writes must document the write permissions it adds.
 
@@ -40,6 +41,7 @@ The token needs only read permissions: `read:me:content`, `read:library`, `read:
 - **Ownership:** Owned Copies above zero adds the `owned` tag.
 - **Edition format:** take it from Binding.
 - **Ratings:** there is no community rating. A minimum-rating filter is skipped with a note in the output, and rating adds nothing to the score. Many books then score the same, so ties go to the book on the shelf longest unless the request prefers recent additions.
+- **Dates:** take the read date from Date Read. There is no release date, so a book only counts as not out yet when its publication year is in the future.
 
 **Choosing a source.** `--source hardcover|goodreads` wins. Without it, `--export` means Goodreads. Otherwise use Hardcover when `HARDCOVER_TOKEN` is set, else the Goodreads export when `GOODREADS_EXPORT_CSV` is set. When both are configured, Hardcover is the default because its data is live. `--compare` runs the same request against both sources and reports each shortlist and the books both picked.
 

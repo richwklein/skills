@@ -162,3 +162,32 @@ class TestExitCodes:
         out = capsys.readouterr().out
         assert out.startswith("# Next-book candidates (Goodreads export)")
         assert "Fetched 4 from the shelf" in out
+
+
+class TestSequelOptions:
+    def test_read_window_implies_sequels_and_covers_the_whole_day(self, cli, next_cli) -> None:
+        args = _args(cli, "--read-after", "2026-01-01", "--read-before", "2026-12-31")
+        crit = next_cli._criteria_from_args(args, {}, {}, NOW)
+        assert crit.sequels is True
+        assert crit.read_before == datetime(2026, 12, 31, 23, 59, 59, 999999, tzinfo=UTC)
+
+    def test_sequels_need_the_read_shelf(self, cli, capsys) -> None:
+        assert cli.main(["next", "--sequels", "--no-series-check"]) == 2
+        assert "needs the Read shelf" in capsys.readouterr().err
+
+    def test_failed_read_shelf_is_noted(self, cli, next_cli, model, fake_load) -> None:
+        _, set_library = fake_load
+        set_library("hardcover", [_book(model, "2", "Two (Saga, #2)")], read=None)
+        report = json.loads(
+            next_cli.run(_args(cli, "--source", "hardcover", "--sequels", "--json"), NOW)
+        )
+        assert report["shortlist"] == []
+        assert report["notes"] == [
+            "Your Read shelf couldn't be read, so no sequels could be found."
+        ]
+
+    def test_json_lists_books_not_out_yet(self, cli, next_cli, model, fake_load) -> None:
+        _, set_library = fake_load
+        set_library("hardcover", [_book(model, "9", "Future", published=2030)], read=[])
+        report = json.loads(next_cli.run(_args(cli, "--source", "hardcover", "--json"), NOW))
+        assert [b["id"] for b in report["notOutYet"]] == ["9"]

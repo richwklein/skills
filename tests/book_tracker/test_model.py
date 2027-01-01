@@ -38,3 +38,20 @@ class TestNormalizedBook:
         record = model.NormalizedBook("1", "T", "A", source="hardcover", url="u").to_dict()
         assert record["id"] == "1" and record["source"] == "hardcover" and record["url"] == "u"
         assert not any(key.startswith("goodreads") for key in record)
+
+    def test_released_by_prefers_the_release_date(self, model) -> None:
+        from datetime import date
+
+        today = date(2027, 1, 1)
+        book = model.NormalizedBook("1", "T", "A", published=2026, release_date=date(2027, 6, 15))
+        assert not book.released_by(today)
+        book.release_date = date(2026, 12, 31)
+        assert book.released_by(today)
+
+    def test_released_by_falls_back_to_the_year(self, model) -> None:
+        from datetime import date
+
+        today = date(2027, 1, 1)
+        assert not model.NormalizedBook("1", "T", "A", published=2028).released_by(today)
+        assert model.NormalizedBook("1", "T", "A", published=2027).released_by(today)
+        assert model.NormalizedBook("1", "T", "A").released_by(today)

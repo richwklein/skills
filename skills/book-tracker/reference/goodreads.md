@@ -23,6 +23,7 @@ export again; otherwise recent additions won't appear.
 - Per book: date added, the reader's rating, page count, original publication year,
   ISBN, the edition's binding (Hardcover, Paperback, Kindle Edition, Audiobook, …), and
   owned copies. Owned copies above zero counts as `owned`.
+- **Date read** for books on the read shelf, used by `--read-after` and `--read-before`.
 - **Series** from the title's "(Series, #N)" marker.
 
 ## What to know when presenting
@@ -34,6 +35,12 @@ export again; otherwise recent additions won't appear.
   companions) is treated as a standalone.
 - **Binding** is the edition the reader shelved. It confirms a format match but says
   nothing about other editions, and it isn't proof of ownership.
+- **Release status** comes from the year only: a book published in a future year is
+  listed as not out yet, but one due later this year still counts as released. Check
+  before recommending a very recent book.
+- **Read dates** are often missing, especially for books marked read long ago or in
+  bulk. The report says how many possible sequels a read window left out for that
+  reason.
 
 ## Errors
 

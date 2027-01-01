@@ -45,6 +45,7 @@ query ($uid: Int!, $status: Int!, $limit: Int!, $offset: Int!) {
     offset: $offset
   ) {
     date_added
+    last_read_date
     rating
     owned
     book {
@@ -54,6 +55,7 @@ query ($uid: Int!, $status: Int!, $limit: Int!, $offset: Int!) {
       pages
       rating
       ratings_count
+      release_date
       release_year
       cached_tags
       contributions(limit: 3) { contribution author { name } }
@@ -219,6 +221,7 @@ def book_from_row(row: dict, lists_by_book: dict[int, list[str]]) -> NormalizedB
         formats.append(reading)
     slug = book.get("slug") or ""
     rating = book.get("rating")
+    released = _date_or_none(book.get("release_date"))
     return NormalizedBook(
         book_id="" if book.get("id") is None else str(book["id"]),
         title=(book.get("title") or "").strip(),
@@ -239,6 +242,8 @@ def book_from_row(row: dict, lists_by_book: dict[int, list[str]]) -> NormalizedB
         edition_formats=formats,
         genres=_tags(book, "Genre"),
         moods=_tags(book, "Mood"),
+        release_date=released.date() if released else None,
+        date_read=_date_or_none(row.get("last_read_date")),
     )
 
 
