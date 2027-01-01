@@ -19,6 +19,9 @@ _W_RATING = 0.5
 _W_AGE = 0.3
 _W_FIT = 0.2
 _AGE_SATURATION_YEARS = 5.0
+# An average resting on few ratings is pulled toward the shelf's typical rating; it
+# counts fully only once it rests on well over this many ratings.
+_RATING_PRIOR_COUNT = 25
 # Flat penalty for a book that comes later in a series than the reader has reached.
 # It exceeds the maximum reachable positive score (rating + age + fit <= 1.0), so an
 # out-of-order book always sorts below any in-order/standalone one without being
@@ -112,12 +115,14 @@ class SeriesRedirect:
 
     ``read_max`` is the furthest position finished on the read shelf (``None`` if the
     series hasn't been started). ``next_on_shelf`` is the earliest still-unread entry
-    sitting on the to-read shelf, or ``None`` when the earlier books aren't shelved.
+    sitting on the to-read shelf, or ``None`` when the earlier books aren't shelved, and
+    ``next_position`` is its place in this series.
     """
 
     series: str
     read_max: float | None
     next_on_shelf: NormalizedBook | None
+    next_position: float | None = None
 
 
 @dataclass
@@ -147,18 +152,24 @@ def _read_max(book: NormalizedBook, progress: SeriesProgress) -> float | None:
     return max(positions) if positions else None
 
 
-def _is_out_of_order(book: NormalizedBook, progress: SeriesProgress) -> bool:
-    """True when earlier entries in the book's series are still unread.
+def _in_order_at(key: str, position: float, progress: SeriesProgress) -> bool:
+    """True once the reader has finished the entry just before ``position`` in a series.
 
-    A book at position ``p`` is in order once the reader has finished the entry just
-    before it (``read_max >= p - 1``), which also admits novellas like ``#2.5`` after
-    ``#2``. Openers and prequels (``p <= 1``) are always in order.
+    ``read_max >= p - 1`` also admits novellas like ``#2.5`` after ``#2``. Openers and
+    prequels (``p <= 1``) are always in order.
     """
+    if position <= 1:
+        return True
+    positions = progress.get(key)
+    return bool(positions) and max(positions) >= position - 1
+
+
+def _is_out_of_order(book: NormalizedBook, progress: SeriesProgress) -> bool:
+    """True when earlier entries in the book's primary series are still unread."""
     p = book.series_position
-    if book.series_key is None or p is None or p <= 1:
+    if book.series_key is None or p is None:
         return False
-    read_max = _read_max(book, progress)
-    return read_max is None or read_max < p - 1
+    return not _in_order_at(book.series_key, p, progress)
 
 
 def _genre_match(book: NormalizedBook, tokens: set[str]) -> bool:
@@ -242,13 +253,34 @@ def _age_component(book: NormalizedBook, prefer: str, now: datetime) -> float:
     return saturated if prefer == "neglected" else 1.0 - saturated
 
 
+def shelf_rating_prior(books: list[NormalizedBook]) -> float | None:
+    """The shelf's typical community rating, or ``None`` when no book has one."""
+    rated = [b.average_rating for b in books if b.average_rating]
+    return sum(rated) / len(rated) if rated else None
+
+
+def _rating_component(book: NormalizedBook, prior: float | None) -> float:
+    average = book.average_rating
+    if prior is None:
+        return (average or 0.0) / 5.0
+    if not average:
+        return prior / 5.0
+    count = book.ratings_count
+    if count is None:
+        return average / 5.0
+    weighted = (count * average + _RATING_PRIOR_COUNT * prior) / (count + _RATING_PRIOR_COUNT)
+    return weighted / 5.0
+
+
 def score_book(
     book: NormalizedBook,
     criteria: Criteria,
     now: datetime,
     progress: SeriesProgress | None = None,
+    prior: float | None = None,
 ) -> float:
-    rating = (book.average_rating or 0.0) / 5.0
+    """Weighted score; with a ``prior``, an average resting on few ratings moves toward it."""
+    rating = _rating_component(book, prior)
     age = _age_component(book, criteria.prefer, now)
     fit = 1.0 if criteria.genre_tokens and _genre_match(book, criteria.genre_tokens) else 0.0
     score = _W_RATING * rating + _W_AGE * age + _W_FIT * fit
@@ -258,15 +290,16 @@ def score_book(
 
 
 def _age_tiebreak(book: NormalizedBook, prefer: str) -> float:
-    """Order equal scores by date added in the preferred direction.
+    """Order equal scores newest first for ``recent``, otherwise oldest first.
 
-    Age saturates after a few years, so without ratings (the Goodreads export) many
-    long-shelved books tie; ``neglected`` should still surface the oldest first.
+    Age saturates after a few years, and the Goodreads export has no ratings, so many
+    books tie; the skill favors long-neglected books unless asked otherwise. Books
+    without a date added go last.
     """
-    if prefer == "none" or book.date_added is None:
-        return 0.0
+    if book.date_added is None:
+        return float("-inf")
     stamp = book.date_added.timestamp()
-    return -stamp if prefer == "neglected" else stamp
+    return stamp if prefer == "recent" else -stamp
 
 
 def _shape(scored: list[NormalizedBook], limit: int) -> list[NormalizedBook]:
@@ -302,10 +335,10 @@ def _series_redirects(
     reader has finished — which, when the shelf holds the very next book, is the correct
     in-order pick rather than the demoted one.
     """
-    by_series: dict[str, list[NormalizedBook]] = {}
+    by_series: dict[str, list[tuple[float, NormalizedBook]]] = {}
     for book in books:
-        if book.series_key is not None and book.series_position is not None:
-            by_series.setdefault(book.series_key, []).append(book)
+        for name, position in book.all_series():
+            by_series.setdefault(series_key(name), []).append((position, book))
 
     redirects: list[SeriesRedirect] = []
     seen: set[str] = set()
@@ -315,20 +348,21 @@ def _series_redirects(
             continue
         seen.add(key)
         read_max = _read_max(book, progress)
-        pool = by_series.get(key, [])
-        if read_max is not None:
-            pool = [b for b in pool if b.series_position > read_max]
+        pool = [(p, b) for p, b in by_series.get(key, []) if read_max is None or p > read_max]
         # A useful stepping stone is an in-order entry at a whole-series position (>= 1).
         # Two exclusions: another out-of-order book (e.g. #2 when #1 isn't shelved) helps
         # nobody, and a sub-1.0 prequel (#0.5) is typically written and shelved after the
         # main run, so it isn't a real "start here" either. When neither exists, leave the
         # redirect empty and let the section say the earlier books aren't on the shelf.
-        in_order = [
-            b for b in pool if b.series_position >= 1.0 and not _is_out_of_order(b, progress)
-        ]
-        next_on_shelf = min(in_order, key=lambda b: b.series_position) if in_order else None
+        in_order = [(p, b) for p, b in pool if p >= 1.0 and _in_order_at(key, p, progress)]
+        position, next_on_shelf = min(in_order, key=lambda e: e[0]) if in_order else (None, None)
         redirects.append(
-            SeriesRedirect(series=book.series, read_max=read_max, next_on_shelf=next_on_shelf)
+            SeriesRedirect(
+                series=book.series,
+                read_max=read_max,
+                next_on_shelf=next_on_shelf,
+                next_position=position,
+            )
         )
     return redirects
 
@@ -354,9 +388,13 @@ def select(
         if passed:
             filtered.append(book)
 
+    prior = shelf_rating_prior(books)
     scored = sorted(
         filtered,
-        key=lambda b: (score_book(b, criteria, now, progress), _age_tiebreak(b, criteria.prefer)),
+        key=lambda b: (
+            score_book(b, criteria, now, progress, prior),
+            _age_tiebreak(b, criteria.prefer),
+        ),
         reverse=True,
     )
     shortlist = _shape(scored, criteria.limit)
@@ -369,7 +407,7 @@ def select(
             criteria=criteria,
             unknown_formats=unknown_formats,
         )
-    out_of_order = [b for b in filtered if _is_out_of_order(b, progress)]
+    out_of_order = [b for b in scored if _is_out_of_order(b, progress)]
     return Selection(
         fetched_count=len(books),
         filtered_count=len(filtered),

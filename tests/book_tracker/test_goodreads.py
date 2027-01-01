@@ -30,6 +30,15 @@ class TestReadExport:
         assert sf.average_rating is None
         assert sf.url == "https://www.goodreads.com/book/show/101"
 
+    def test_author_whitespace_collapsed(self, goodreads) -> None:
+        row = {
+            "Book Id": "9",
+            "Title": "Hungry",
+            "Author": " Jo  Hill ",
+            "Exclusive Shelf": "to-read",
+        }
+        assert goodreads.book_from_row(row).author == "Jo Hill"
+
     def test_isbn_falls_back_to_isbn10(self, goodreads, export_path) -> None:
         _, books = _books(goodreads, export_path)
         assert books["301"].isbn == "0000000029"

@@ -316,3 +316,61 @@ class TestAgeTiebreak:
         ]
         sel = criteria.select(books, criteria.Criteria(prefer="recent", limit=10), NOW)
         assert [b.book_id for b in sel.shortlist] == ["b", "a"]
+
+    def test_no_preference_orders_ties_oldest_first(self, criteria, model) -> None:
+        books = [
+            _mk(model, "new", "Newer", ["fantasy"], 200, None, 2026),
+            _mk(model, "none", "Undated", ["fantasy"], 200, None, 2020),
+            _mk(model, "old", "Older", ["fantasy"], 200, None, 2012),
+        ]
+        books[1].date_added = None
+        sel = criteria.select(books, criteria.Criteria(limit=10), NOW)
+        assert [b.book_id for b in sel.shortlist] == ["old", "new", "none"]
+
+
+class TestRatingWeight:
+    def _rated(self, model, gid, rating, count):
+        book = _mk(model, gid, gid, ["fantasy"], 200, rating, 2019)
+        book.ratings_count = count
+        return book
+
+    def test_few_ratings_do_not_outrank_many(self, criteria, model) -> None:
+        books = [
+            self._rated(model, "lone-five", 5.0, 1),
+            self._rated(model, "well-loved", 4.6, 150),
+            self._rated(model, "typical", 3.9, 80),
+        ]
+        sel = criteria.select(books, criteria.Criteria(limit=10), NOW)
+        assert [b.book_id for b in sel.shortlist][:2] == ["well-loved", "lone-five"]
+
+    def test_unrated_book_scores_as_shelf_typical(self, criteria, model) -> None:
+        books = [
+            self._rated(model, "weak", 3.2, 300),
+            self._rated(model, "unrated", None, 0),
+            self._rated(model, "strong", 4.4, 300),
+        ]
+        sel = criteria.select(books, criteria.Criteria(limit=10), NOW)
+        assert [b.book_id for b in sel.shortlist] == ["strong", "unrated", "weak"]
+
+    def test_without_counts_the_average_stands(self, criteria, model) -> None:
+        books = [self._rated(model, "a", 4.0, None), self._rated(model, "b", 4.5, None)]
+        sel = criteria.select(books, criteria.Criteria(limit=10), NOW)
+        assert [b.book_id for b in sel.shortlist] == ["b", "a"]
+
+
+class TestRedirectAcrossSeries:
+    def test_redirect_finds_opener_filed_under_another_series(self, criteria, model) -> None:
+        later = _series_book(model, "jak", "The Saga", 4.5)
+        opener = _series_book(model, "one", "The Original Trilogy", 1)
+        opener.other_series = [("The Saga", 1.0)]
+        sel = criteria.select([later, opener], criteria.Criteria(limit=10), NOW, progress={})
+        redirect = sel.series_redirects[0]
+        assert redirect.series == "The Saga"
+        assert redirect.next_on_shelf.book_id == "one"
+        assert redirect.next_position == 1.0
+
+    def test_redirects_follow_the_ranking(self, criteria, model) -> None:
+        low = _series_book(model, "low", "Low Series", 3, rating=3.5)
+        high = _series_book(model, "high", "High Series", 3, rating=4.8)
+        sel = criteria.select([low, high], criteria.Criteria(limit=10), NOW, progress={})
+        assert [r.series for r in sel.series_redirects] == ["High Series", "Low Series"]

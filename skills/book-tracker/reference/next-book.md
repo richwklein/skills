@@ -51,9 +51,13 @@ Example — "highest-rated sci-fi I've been ignoring for years":
 `--min-rating` filter is skipped, the report says so, and ratings don't affect the
 ranking. When a request depends on ratings and only the export is configured, tell the
 user, raise `--limit` (for example to 10), and look up ratings for those candidates
-before choosing. Hardcover's ratings come from a smaller community than Goodreads' did;
-the report shows how many ratings each average rests on, so treat an average from a
-handful of ratings as weak.
+before choosing. Hardcover's ratings come from a smaller community than Goodreads' did.
+The ranking weights each average by how many ratings it rests on, so a lone 5-star
+rating doesn't lead the shortlist. The report shows the count; still treat an average
+from a handful of ratings as weak. `--min-rating` compares the plain average.
+
+**Ties** go to the book that has been on the shelf longest, unless the request prefers
+recent additions (`--prefer recent`).
 
 **Genres.** `--genre` matches the reader's own shelves (Goodreads) or lists (Hardcover),
 and on Hardcover also the community genre tags.
@@ -75,10 +79,11 @@ Well-formed Markdown (or JSON with `--json`):
   Roles: best match, strong alternative, wildcard. A shortlisted book that is out of
   series order is flagged inline and points at the **Series order** section.
 - A coverage line (`Fetched N; matched M; showing K`).
-- **Series order**: only when the Read-shelf check demoted a series entry. Lists each
-  affected series with how far you've read and the earliest still-unread entry on the
-  Want to Read shelf to pick it up from. Present this so the user can course-correct;
-  don't lead with a demoted book.
+- **Series order**: only when the Read-shelf check demoted a series entry. Lists the
+  five affected series whose demoted books rank highest, with how far you've read and
+  the earliest still-unread entry on the Want to Read shelf to pick it up from (in any
+  series that book belongs to), then how many more there are; `--json` lists them all.
+  Present this so the user can course-correct; don't lead with a demoted book.
 - **Needs enrichment (page count unknown)**: only when a page filter is set and a
   matching book has no page count. Look these up before excluding them.
 - **Needs enrichment (format/availability unknown)**: only when `--format` is set and

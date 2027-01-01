@@ -194,6 +194,7 @@ def _selection_json(selection: Selection, source: str) -> dict[str, object]:
                 "series": r.series,
                 "readMax": r.read_max,
                 "nextOnShelf": r.next_on_shelf.to_dict() if r.next_on_shelf else None,
+                "nextPosition": r.next_position,
             }
             for r in selection.series_redirects
         ],

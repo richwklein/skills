@@ -12,6 +12,7 @@ from .criteria import Selection, SeriesRedirect
 
 _ROLES = ("Best match", "Strong alternative", "Wildcard")
 _MAX_MOODS = 5
+_MAX_REDIRECTS = 5
 
 
 def _role(index: int) -> str:
@@ -28,7 +29,8 @@ def _fmt_pos(pos: float | None) -> str:
 def _rating(book: NormalizedBook) -> str:
     if book.average_rating is None:
         return "avg rating n/a"
-    count = f" from {book.ratings_count} ratings" if book.ratings_count else ""
+    n = book.ratings_count
+    count = f" from {n} rating{'' if n == 1 else 's'}" if n else ""
     return f"avg rating {book.average_rating:.2f}{count}"
 
 
@@ -63,7 +65,7 @@ def _redirect_line(redirect: SeriesRedirect) -> str:
         )
     return (
         f"- **{redirect.series}** — {progress}; read **{nxt.title}** "
-        f"({_fmt_pos(nxt.series_position)}) next _(on your to-read shelf)_."
+        f"({_fmt_pos(redirect.next_position)}) next _(on your to-read shelf)_."
     )
 
 
@@ -123,8 +125,10 @@ def render(selection: Selection, source_label: str) -> str:
             "book named instead:"
         )
         lines.append("")
-        for redirect in selection.series_redirects:
+        for redirect in selection.series_redirects[:_MAX_REDIRECTS]:
             lines.append(_redirect_line(redirect))
+        if (hidden := len(selection.series_redirects) - _MAX_REDIRECTS) > 0:
+            lines.append(f"- …and {hidden} more series (see `--json` for all).")
         lines.append("")
 
     if selection.unknown_pages:

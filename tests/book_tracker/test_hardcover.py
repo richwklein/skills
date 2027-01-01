@@ -93,6 +93,16 @@ class TestFetchLibrary:
         assert book.edition_formats == ["Kindle Edition", "ebook"]
         assert book.url == "https://hardcover.app/books/book-11"
 
+    def test_author_records_for_one_person_collapse(self, hardcover) -> None:
+        contributions = [
+            {"contribution": None, "author": {"name": "K.D.  Writer"}},
+            {"contribution": None, "author": {"name": "Kurt Writer"}},
+            {"contribution": "Author", "author": {"name": "Bo  Partner"}},
+        ]
+        api = FakeApi(want=[_user_book(11, "Duo", contributions=contributions)])
+        book = hardcover.fetch_library(TOKEN, post=api).to_read[0]
+        assert book.author == "K.D. Writer, Bo Partner"
+
     def test_lists_become_shelves_and_owned_field_adds_owned(self, hardcover) -> None:
         api = FakeApi(
             want=[_user_book(11, "Far Stars", owned=True), _user_book(12, "Near Stars")],

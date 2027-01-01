@@ -181,12 +181,23 @@ def _tags(book: dict, category: str) -> list[str]:
     return [t["tag"] for t in cached.get(category) or [] if t.get("tag")]
 
 
+def _same_person(a: str, b: str) -> bool:
+    """Same surname and first initial: one author under two catalog records."""
+    a_parts, b_parts = a.split(), b.split()
+    return a_parts[-1].lower() == b_parts[-1].lower() and a[0].lower() == b[0].lower()
+
+
 def _author(book: dict) -> str:
     contributions = [
         c for c in book.get("contributions") or [] if (c.get("author") or {}).get("name")
     ]
     authors = [c for c in contributions if c.get("contribution") in (None, "", "Author")]
-    return ", ".join(c["author"]["name"] for c in authors or contributions[:1])
+    names: list[str] = []
+    for contribution in authors or contributions[:1]:
+        name = " ".join(contribution["author"]["name"].split())
+        if name and not any(_same_person(name, kept) for kept in names):
+            names.append(name)
+    return ", ".join(names)
 
 
 def _date_or_none(value: str | None) -> datetime | None:

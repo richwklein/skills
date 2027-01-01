@@ -67,7 +67,7 @@ def book_from_row(row: dict[str, str]) -> NormalizedBook:
     return NormalizedBook(
         book_id=book_id,
         title=title,
-        author=(row.get("Author") or "").strip(),
+        author=" ".join((row.get("Author") or "").split()),
         source=GOODREADS,
         isbn=_isbn(row),
         pages=_int_or_none(row.get("Number of Pages")),

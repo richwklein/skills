@@ -118,7 +118,10 @@ class TestSeriesRender:
             criteria=criteria.Criteria(),
             series_redirects=[
                 criteria.SeriesRedirect(
-                    series="Dungeon Crawler Carl", read_max=2.0, next_on_shelf=nxt
+                    series="Dungeon Crawler Carl",
+                    read_max=2.0,
+                    next_on_shelf=nxt,
+                    next_position=3.0,
                 )
             ],
         )
@@ -168,6 +171,22 @@ class TestSourceDetails:
         out = render.render(_selection(criteria, model, [book], []), "Hardcover")
         assert "moods: dark, tense" in out
         assert "avg rating 4.30 from 84 ratings" in out
+
+    def test_single_rating_is_singular(self, render, criteria, model) -> None:
+        book = _book(model, "1", "Lonely", 200, ["fantasy"])
+        book.ratings_count = 1
+        out = render.render(_selection(criteria, model, [book], []), "Hardcover")
+        assert "avg rating 4.30 from 1 rating ·" in out
+
+    def test_series_order_section_is_capped(self, render, criteria, model) -> None:
+        selection = _selection(criteria, model, [], [])
+        selection.series_redirects = [
+            criteria.SeriesRedirect(series=f"Series {i}", read_max=None, next_on_shelf=None)
+            for i in range(7)
+        ]
+        out = render.render(selection, "Hardcover")
+        assert "**Series 4**" in out and "**Series 5**" not in out
+        assert "…and 2 more series" in out
 
 
 class TestCompare:
