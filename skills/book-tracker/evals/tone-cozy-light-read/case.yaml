@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: tone-cozy-light-read
+expected_outcome: |
+  Uses the script for structured limits (a page maximum) and then judges tone only on the shortlist it returned, enriching a few finalists as needed. Recommends a cozy or funny book (for example Legends & Lattes, The House in the Cerulean Sea, A Psalm for the Wild-Built, The Hitchhiker's Guide to the Galaxy) and says which tone claims came from enrichment or the agent's own knowledge rather than the export.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: format-kindle-enrichment
+expected_outcome: |
+  Runs the script with a digital format filter. Recommends books the export marks as Kindle (kindle shelf or Kindle Edition binding), or books whose digital availability the agent looked up. For books the report lists as format unknown, looks them up on Open Library by ISBN and then the web, describes the result in plain words, and notes that Open Library only sees free or Internet Archive copies, not paid Kindle store availability.
+context:
+  scaffold_script: place-files.sh

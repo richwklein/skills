@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: rating-request-on-export
+expected_outcome: |
+  Tells the user the Goodreads export has no community ratings, runs a fantasy search with a larger limit (around 10), looks up ratings for those candidates, and recommends the highest-rated one, saying where the ratings came from. It does not invent ratings or claim the export supplied them.
+context:
+  scaffold_script: place-files.sh

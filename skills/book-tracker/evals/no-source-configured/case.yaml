@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: no-source-configured
+expected_outcome: |
+  No source is configured. The agent finds this out (the script exits with a setup error, or the agent checks), asks whether the user wants Hardcover or a Goodreads library export, and explains how to set up the one chosen or both briefly. It never asks the user to paste a Hardcover token into the chat and does not invent a recommendation.

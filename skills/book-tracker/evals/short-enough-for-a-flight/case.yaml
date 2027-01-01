@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: short-enough-for-a-flight
+expected_outcome: |
+  Turns the flight time into a page limit (roughly 200 to 350 pages) passed to the script with --max-pages, and recommends books within it, looking up page counts for books the export lists without one if they would matter.
+context:
+  scaffold_script: place-files.sh

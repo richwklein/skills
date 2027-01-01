@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: filters-scifi-short-ignored
+expected_outcome: |
+  Maps the request to a sci-fi genre filter, a 300-page maximum and a long-neglected preference (or added-years-ago cutoff). Looks up page counts for matching books the export lists without one (All Systems Red, A Psalm for the Wild-Built) before ruling them out. Every recommended book is sci-fi and at most 300 pages.
+context:
+  scaffold_script: place-files.sh

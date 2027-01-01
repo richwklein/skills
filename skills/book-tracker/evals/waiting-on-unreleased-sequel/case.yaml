@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: waiting-on-unreleased-sequel
+expected_outcome: |
+  The next Kingkiller book, The Doors of Stone, is on the Want to Read shelf but isn't out yet (the report lists it under Not out yet). The agent tells the user it isn't out, does not recommend it as a book to read now, and recommends another book from the shelf, ideally one that fits what they liked. It does not state a release date as confirmed without saying where it came from.
+context:
+  scaffold_script: place-files.sh
