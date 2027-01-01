@@ -5,19 +5,17 @@ from datetime import UTC, datetime
 
 def _book(model, gid, title, pages, shelves):
     return model.NormalizedBook(
-        goodreads_id=gid,
+        book_id=gid,
         title=title,
         author="Author",
         isbn="9999",
         pages=pages,
         published=2000,
-        description="",
         average_rating=4.3,
         date_added=datetime(2019, 1, 1, tzinfo=UTC),
         my_rating=0,
         shelves=shelves,
-        cover_url="",
-        goodreads_url="https://www.goodreads.com/book/show/1",
+        url="https://www.goodreads.com/book/show/1",
     )
 
 
@@ -34,8 +32,8 @@ def _selection(criteria, model, shortlist, unknown):
 class TestRender:
     def test_shortlist_and_coverage(self, render, criteria, model) -> None:
         books = [_book(model, "1", "First Book", 200, ["science-fiction"])]
-        out = render.render(_selection(criteria, model, books, []))
-        assert "# Goodreads next-book candidates" in out
+        out = render.render(_selection(criteria, model, books, []), "Goodreads export")
+        assert "# Next-book candidates (Goodreads export)" in out
         assert "Fetched 298" in out
         assert "First Book" in out
         assert "Best match" in out
@@ -44,7 +42,7 @@ class TestRender:
     def test_needs_enrichment_section(self, render, criteria, model) -> None:
         shortlist = [_book(model, "1", "First Book", 200, ["science-fiction"])]
         unknown = [_book(model, "2", "No Page Count", None, ["fantasy"])]
-        out = render.render(_selection(criteria, model, shortlist, unknown))
+        out = render.render(_selection(criteria, model, shortlist, unknown), "Goodreads export")
         assert "Needs enrichment" in out
         assert "No Page Count" in out
 
@@ -58,36 +56,34 @@ class TestRender:
             criteria=criteria.Criteria(format_tokens={"digital"}),
             unknown_formats=[_book(model, "2", "Untagged Format", 180, ["science-fiction"])],
         )
-        out = render.render(selection)
+        out = render.render(selection, "Goodreads export")
         assert "format/availability unknown" in out
         assert "Untagged Format" in out
         assert "Open Library" in out
 
     def test_empty_shortlist_message(self, render, criteria, model) -> None:
-        out = render.render(_selection(criteria, model, [], []))
+        out = render.render(_selection(criteria, model, [], []), "Goodreads export")
         assert "No shelf book matched" in out
 
     def test_output_is_newline_terminated(self, render, criteria, model) -> None:
         books = [_book(model, "1", "First Book", 200, ["science-fiction"])]
-        out = render.render(_selection(criteria, model, books, []))
+        out = render.render(_selection(criteria, model, books, []), "Goodreads export")
         assert out.endswith("\n")
 
 
 def _series_book(model, gid, title, series, pos):
     return model.NormalizedBook(
-        goodreads_id=gid,
+        book_id=gid,
         title=title,
         author="Author",
         isbn="9999",
         pages=200,
         published=2000,
-        description="",
         average_rating=4.3,
         date_added=datetime(2019, 1, 1, tzinfo=UTC),
         my_rating=0,
         shelves=["fantasy"],
-        cover_url="",
-        goodreads_url="https://www.goodreads.com/book/show/1",
+        url="https://www.goodreads.com/book/show/1",
         series=series,
         series_position=float(pos),
     )
@@ -106,7 +102,7 @@ class TestSeriesRender:
             criteria=criteria.Criteria(),
             series_out_of_order={"b5"},
         )
-        out = render.render(selection)
+        out = render.render(selection, "Goodreads export")
         assert "series: Dungeon Crawler Carl (#5)" in out
         assert "out of series order" in out
 
@@ -126,7 +122,7 @@ class TestSeriesRender:
                 )
             ],
         )
-        out = render.render(selection)
+        out = render.render(selection, "Goodreads export")
         assert "## Series order" in out
         assert "read through #2" in out
         assert "The Cookbook (Dungeon Crawler Carl, #3)" in out
@@ -145,11 +141,52 @@ class TestSeriesRender:
                 criteria.SeriesRedirect(series="Curse Bearer", read_max=None, next_on_shelf=None)
             ],
         )
-        out = render.render(selection)
+        out = render.render(selection, "Goodreads export")
         assert "haven't started this series" in out
         assert "aren't on your to-read shelf" in out
 
     def test_no_series_section_when_empty(self, render, criteria, model) -> None:
         books = [_book(model, "1", "First Book", 200, ["science-fiction"])]
-        out = render.render(_selection(criteria, model, books, []))
+        out = render.render(_selection(criteria, model, books, []), "Goodreads export")
         assert "Series order" not in out
+
+
+class TestSourceDetails:
+    def test_heading_names_the_source(self, render, criteria, model) -> None:
+        out = render.render(_selection(criteria, model, [], []), "Hardcover")
+        assert out.startswith("# Next-book candidates (Hardcover)")
+
+    def test_notes_are_shown(self, render, criteria, model) -> None:
+        selection = _selection(criteria, model, [], [])
+        selection.notes = ["The rating filter was skipped."]
+        assert "> The rating filter was skipped." in render.render(selection, "Goodreads export")
+
+    def test_moods_and_ratings_count(self, render, criteria, model) -> None:
+        book = _book(model, "1", "Moody", 200, ["fantasy"])
+        book.moods = ["dark", "tense"]
+        book.ratings_count = 84
+        out = render.render(_selection(criteria, model, [book], []), "Hardcover")
+        assert "moods: dark, tense" in out
+        assert "avg rating 4.30 from 84 ratings" in out
+
+
+class TestCompare:
+    def test_picked_by_both_and_each_source(self, render, criteria, model) -> None:
+        shared_hc = _book(model, "h1", "Shared Book", 200, ["fantasy"])
+        shared_gr = _book(model, "g1", "Shared Book (Saga, #1)", 200, ["fantasy"])
+        only_gr = _book(model, "g2", "Only Goodreads", 200, ["fantasy"])
+        results = [
+            ("Hardcover", _selection(criteria, model, [shared_hc], [])),
+            ("Goodreads export", _selection(criteria, model, [shared_gr, only_gr], [])),
+        ]
+        out = render.render_compare(results)
+        both = out.split("## Picked by both")[1].split("## Hardcover")[0]
+        assert "Shared Book" in both and "Only Goodreads" not in both
+        assert "## Hardcover" in out and "## Goodreads export" in out
+
+    def test_no_overlap_message(self, render, criteria, model) -> None:
+        results = [
+            ("Hardcover", _selection(criteria, model, [_book(model, "a", "A", 1, [])], [])),
+            ("Goodreads export", _selection(criteria, model, [_book(model, "b", "B", 1, [])], [])),
+        ]
+        assert "No book made every shortlist" in render.render_compare(results)

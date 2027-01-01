@@ -7,19 +7,17 @@ NOW = datetime(2026, 8, 29, tzinfo=UTC)
 
 def _mk(model, gid, title, shelves, pages, rating, added_year, my_rating=0):
     return model.NormalizedBook(
-        goodreads_id=gid,
+        book_id=gid,
         title=title,
         author="Author",
         isbn="",
         pages=pages,
         published=2000,
-        description="",
         average_rating=rating,
         date_added=datetime(added_year, 1, 1, tzinfo=UTC),
         my_rating=my_rating,
         shelves=shelves,
-        cover_url="",
-        goodreads_url="u",
+        url="u",
     )
 
 
@@ -57,7 +55,7 @@ class TestAllVocabTokens:
 
 class TestFilters:
     def _ids(self, selection):
-        return [b.goodreads_id for b in selection.shortlist]
+        return [b.book_id for b in selection.shortlist]
 
     def test_genre_filter(self, criteria, model) -> None:
         crit = criteria.Criteria(genre_tokens={"science-fiction"}, limit=10)
@@ -68,7 +66,7 @@ class TestFilters:
         crit = criteria.Criteria(max_pages=300, limit=10)
         sel = criteria.select(_shelf(model), crit, NOW)
         assert set(self._ids(sel)) == {"101", "303", "707"}  # 250, 280, 150
-        assert [b.goodreads_id for b in sel.unknown_pages] == ["404"]  # unknown page count
+        assert [b.book_id for b in sel.unknown_pages] == ["404"]  # unknown page count
 
     def test_unrated_excludes_rated(self, criteria, model) -> None:
         crit = criteria.Criteria(unrated=True, limit=10)
@@ -99,8 +97,8 @@ class TestFormatFilter:
             limit=10,
         )
         sel = criteria.select(self._shelf(model), crit, NOW)
-        assert [b.goodreads_id for b in sel.shortlist] == ["d1"]  # kindle matches
-        assert [b.goodreads_id for b in sel.unknown_formats] == ["u1"]  # no format tag
+        assert [b.book_id for b in sel.shortlist] == ["d1"]  # kindle matches
+        assert [b.book_id for b in sel.unknown_formats] == ["u1"]  # no format tag
 
     def test_untagged_surfaces_for_enrichment_not_dropped(self, criteria, model) -> None:
         crit = criteria.Criteria(
@@ -109,17 +107,17 @@ class TestFormatFilter:
             limit=10,
         )
         sel = criteria.select(self._shelf(model), crit, NOW)
-        assert [b.goodreads_id for b in sel.shortlist] == ["p1"]
+        assert [b.book_id for b in sel.shortlist] == ["p1"]
         # The kindle book is tagged the wrong format -> excluded, not enrichment.
-        assert [b.goodreads_id for b in sel.unknown_formats] == ["u1"]
+        assert [b.book_id for b in sel.unknown_formats] == ["u1"]
 
     def test_vocab_tokens_default_to_requested_facet(self, criteria, model) -> None:
         # With no full vocabulary supplied, a book carrying no requested-format tag is
         # treated as unknown (enrichment), never silently matched.
         crit = criteria.Criteria(format_tokens={"kindle"}, limit=10)
         sel = criteria.select(self._shelf(model), crit, NOW)
-        assert [b.goodreads_id for b in sel.shortlist] == ["d1"]
-        assert {b.goodreads_id for b in sel.unknown_formats} == {"p1", "u1"}
+        assert [b.book_id for b in sel.shortlist] == ["d1"]
+        assert {b.book_id for b in sel.unknown_formats} == {"p1", "u1"}
 
 
 class TestScoringAndShape:
@@ -127,7 +125,7 @@ class TestScoringAndShape:
         crit = criteria.Criteria(prefer="neglected", limit=10)
         sel = criteria.select(_shelf(model), crit, NOW)
         # Oldest addition (2015) should outrank a same-ish-rated newer book.
-        assert sel.shortlist[0].goodreads_id == "505"
+        assert sel.shortlist[0].book_id == "505"
 
     def test_wildcard_breaks_out_of_top_shelf(self, criteria, model) -> None:
         # Three sci-fi outscore the horror book, but the wildcard slot must skip the
@@ -140,7 +138,7 @@ class TestScoringAndShape:
         ]
         crit = criteria.Criteria(prefer="none", limit=3)
         sel = criteria.select(books, crit, NOW)
-        assert [b.goodreads_id for b in sel.shortlist] == ["a", "b", "d"]
+        assert [b.book_id for b in sel.shortlist] == ["a", "b", "d"]
 
     def test_counts_reported(self, criteria, model) -> None:
         crit = criteria.Criteria(genre_tokens={"science-fiction"}, limit=1)
@@ -153,19 +151,17 @@ class TestScoringAndShape:
 def _series_book(model, gid, series, pos, rating=4.30, added_year=2019):
     title = f"Book {pos} ({series}, #{pos})"
     return model.NormalizedBook(
-        goodreads_id=gid,
+        book_id=gid,
         title=title,
         author="Author",
         isbn="",
         pages=250,
         published=2000,
-        description="",
         average_rating=rating,
         date_added=datetime(added_year, 1, 1, tzinfo=UTC),
         my_rating=0,
         shelves=["fantasy"],
-        cover_url="",
-        goodreads_url="u",
+        url="u",
         series=series,
         series_position=float(pos),
     )
@@ -187,7 +183,7 @@ class TestSeriesProgress:
 
 class TestSeriesOrder:
     def _ids(self, selection):
-        return [b.goodreads_id for b in selection.shortlist]
+        return [b.book_id for b in selection.shortlist]
 
     def test_out_of_order_demoted_below_standalone(self, criteria, model) -> None:
         # A high-rated series #3 with nothing read must sort below a lower-rated standalone.
@@ -219,7 +215,7 @@ class TestSeriesOrder:
         redirect = sel.series_redirects[0]
         assert redirect.series == "Dungeon Crawler Carl"
         assert redirect.read_max == 2.0
-        assert redirect.next_on_shelf.goodreads_id == "b3"
+        assert redirect.next_on_shelf.book_id == "b3"
 
     def test_unstarted_series_has_no_read_max(self, criteria, model) -> None:
         book2 = _series_book(model, "b2", "Curse Bearer", 2)
@@ -246,7 +242,7 @@ class TestSeriesOrder:
         sel = criteria.select(
             [gap_book, novella], criteria.Criteria(limit=10), NOW, progress=progress
         )
-        assert sel.series_redirects[0].next_on_shelf.goodreads_id == "n"
+        assert sel.series_redirects[0].next_on_shelf.book_id == "n"
 
     def test_no_progress_disables_check(self, criteria, model) -> None:
         # progress=None (the --no-series-check path) never penalizes or flags.
@@ -254,3 +250,69 @@ class TestSeriesOrder:
         sel = criteria.select([series3], criteria.Criteria(limit=10), NOW, progress=None)
         assert sel.series_out_of_order == set()
         assert sel.series_redirects == []
+
+
+class TestEditionFormat:
+    VOCAB = {"digital", "ebook", "kindle-edition", "physical", "hardcover", "paperback", "owned"}
+    DIGITAL = {"digital", "ebook", "kindle-edition"}
+
+    def _book(self, model, gid, shelves, editions):
+        book = _mk(model, gid, gid, shelves, 200, 4.0, 2019)
+        book.edition_formats = editions
+        return book
+
+    def _select(self, criteria, books, tokens):
+        crit = criteria.Criteria(format_tokens=tokens, format_vocab_tokens=self.VOCAB, limit=10)
+        return criteria.select(books, crit, NOW)
+
+    def test_matching_edition_passes(self, criteria, model) -> None:
+        sel = self._select(criteria, [self._book(model, "k", [], ["Kindle Edition"])], self.DIGITAL)
+        assert [b.book_id for b in sel.shortlist] == ["k"]
+
+    def test_other_edition_goes_to_enrichment_not_dropped(self, criteria, model) -> None:
+        sel = self._select(criteria, [self._book(model, "h", [], ["Hardcover"])], self.DIGITAL)
+        assert sel.shortlist == []
+        assert [b.book_id for b in sel.unknown_formats] == ["h"]
+
+    def test_reader_tags_beat_edition(self, criteria, model) -> None:
+        # Tagged paperback by the reader, though the shelved edition is Kindle.
+        book = self._book(model, "p", ["paperback"], ["Kindle Edition"])
+        sel = self._select(criteria, [book], self.DIGITAL)
+        assert sel.shortlist == [] and sel.unknown_formats == []
+
+
+class TestCommunityGenres:
+    def test_genre_filter_matches_community_genres(self, criteria, model) -> None:
+        book = _mk(model, "g", "Tagged by readers", [], 200, 4.0, 2019)
+        book.genres = ["Science Fiction"]
+        crit = criteria.Criteria(genre_tokens={"science-fiction"}, limit=10)
+        assert [b.book_id for b in criteria.select([book], crit, NOW).shortlist] == ["g"]
+
+
+class TestSeriesMemberships:
+    def test_read_book_advances_every_series_it_belongs_to(self, criteria, model) -> None:
+        read = _series_book(model, "r1", "Cycle (8 volume)", 1)
+        read.other_series = [("Cycle (3 volume)", 1.0)]
+        progress = criteria.build_series_progress([read])
+        assert progress == {"cycle (8 volume)": {1.0}, "cycle (3 volume)": {1.0}}
+
+
+class TestAgeTiebreak:
+    def test_neglected_orders_ties_oldest_first(self, criteria, model) -> None:
+        # No ratings and all saturated on age: every score ties.
+        books = [
+            _mk(model, "new", "Newer", ["fantasy"], 200, None, 2019),
+            _mk(model, "old", "Older", ["fantasy"], 200, None, 2012),
+            _mk(model, "mid", "Middle", ["fantasy"], 200, None, 2016),
+        ]
+        sel = criteria.select(books, criteria.Criteria(prefer="neglected", limit=10), NOW)
+        assert [b.book_id for b in sel.shortlist] == ["old", "mid", "new"]
+
+    def test_recent_orders_ties_newest_first(self, criteria, model) -> None:
+        # Both are past the age saturation point, so "recent" scores them equally.
+        books = [
+            _mk(model, "a", "A", ["fantasy"], 200, None, 2012),
+            _mk(model, "b", "B", ["fantasy"], 200, None, 2015),
+        ]
+        sel = criteria.select(books, criteria.Criteria(prefer="recent", limit=10), NOW)
+        assert [b.book_id for b in sel.shortlist] == ["b", "a"]

@@ -8,13 +8,13 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SKILL_DIR = ROOT / "skills" / "goodreads-next-book"
+SKILL_DIR = ROOT / "skills" / "book-tracker"
 LIB_DIR = SKILL_DIR / "lib"
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 # The on-disk package is ``lib`` (repo convention), but so is repo-template-audit's.
 # Load it under a unique name so the two do not collide in a shared ``pytest`` process.
-_PKG = "gnb_lib"
+_PKG = "bt_lib"
 
 
 def _ensure_package() -> None:
@@ -39,18 +39,33 @@ def model():
 
 
 @pytest.fixture
-def fetch():
-    return _mod("fetch")
+def sources():
+    return _mod("sources")
+
+
+@pytest.fixture
+def goodreads():
+    return _mod("sources.goodreads")
+
+
+@pytest.fixture
+def hardcover():
+    return _mod("sources.hardcover")
 
 
 @pytest.fixture
 def criteria():
-    return _mod("criteria")
+    return _mod("next_book.criteria")
 
 
 @pytest.fixture
 def render():
-    return _mod("render")
+    return _mod("next_book.render")
+
+
+@pytest.fixture
+def next_cli():
+    return _mod("next_book.cli")
 
 
 @pytest.fixture
@@ -59,5 +74,5 @@ def cli():
 
 
 @pytest.fixture
-def sample_bytes() -> bytes:
-    return (FIXTURES / "shelf_sample.xml").read_bytes()
+def export_path() -> Path:
+    return FIXTURES / "library_export.csv"

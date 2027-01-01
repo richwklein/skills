@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from .model import NormalizedBook, normalize_tag
+from ..model import NormalizedBook, normalize_tag, series_key
 
 # Scoring weights. Documented here because they define ranking behavior.
 _W_RATING = 0.5
@@ -44,11 +44,15 @@ __all__ = [
 
 
 def build_series_progress(read_books: list[NormalizedBook]) -> SeriesProgress:
-    """Map each series the reader has touched to the set of positions they've finished."""
+    """Map each series the reader has touched to the set of positions they've finished.
+
+    Every series a read book belongs to counts, so a book filed under two series
+    advances both.
+    """
     progress: SeriesProgress = {}
     for book in read_books:
-        if book.series_key is not None and book.series_position is not None:
-            progress.setdefault(book.series_key, set()).add(book.series_position)
+        for name, position in book.all_series():
+            progress.setdefault(series_key(name), set()).add(position)
     return progress
 
 
@@ -93,9 +97,9 @@ class Criteria:
     added_before: datetime | None = None
     added_after: datetime | None = None
     unrated: bool = False
-    # Format/availability facet ("what I shelved"): the requested facet's shelf tokens
-    # (e.g. digital -> {ebook, kindle, …}), plus the union of all known format tokens so
-    # a book can be told apart as tagged-but-wrong-format versus not tagged at all.
+    # Format/availability facet: the requested facet's tokens (e.g. digital -> {ebook,
+    # kindle, …}), plus the union of all known format tokens so a book can be told apart
+    # as tagged-but-wrong-format versus not tagged at all.
     format_tokens: set[str] = field(default_factory=set)
     format_vocab_tokens: set[str] = field(default_factory=set)
     prefer: str = "none"  # "neglected" | "recent" | "none"
@@ -123,15 +127,16 @@ class Selection:
     shortlist: list[NormalizedBook]
     unknown_pages: list[NormalizedBook]
     criteria: Criteria
-    # Books that clear every other filter but carry no shelf tag for the requested
-    # format facet — the feed cannot answer digital-vs-physical, so they are surfaced
-    # for Open Library enrichment rather than silently dropped.
+    # Books that clear every other filter but whose format the source can't settle —
+    # surfaced for Open Library enrichment rather than silently dropped.
     unknown_formats: list[NormalizedBook] = field(default_factory=list)
     # Series-order awareness (populated only when read-shelf progress is supplied):
     # ids of shortlisted books that come later in a series than the reader has reached,
     # and, per affected series, where to pick the series back up.
     series_out_of_order: set[str] = field(default_factory=set)
     series_redirects: list[SeriesRedirect] = field(default_factory=list)
+    # Plain-language caveats about this run, e.g. a filter the source couldn't apply.
+    notes: list[str] = field(default_factory=list)
 
 
 def _read_max(book: NormalizedBook, progress: SeriesProgress) -> float | None:
@@ -156,20 +161,32 @@ def _is_out_of_order(book: NormalizedBook, progress: SeriesProgress) -> bool:
     return read_max is None or read_max < p - 1
 
 
-def _book_tokens(book: NormalizedBook) -> frozenset[str]:
-    return book.shelf_tokens  # cached on the model; computed once per book
-
-
 def _genre_match(book: NormalizedBook, tokens: set[str]) -> bool:
-    return bool(_book_tokens(book) & tokens)
+    return bool(book.genre_tokens & tokens)
+
+
+def _format_result(book: NormalizedBook, criteria: Criteria) -> str:
+    """``pass``, ``fail``, or ``unknown`` for the requested format facet.
+
+    The reader's own tags (shelves, lists, owned) decide. Failing that, the shelved
+    edition's format can only confirm a match: an edition records what the reader
+    picked, not what exists, so a mismatch is left for enrichment instead of dropped.
+    """
+    known = criteria.format_vocab_tokens or criteria.format_tokens
+    tagged = book.shelf_tokens & known
+    if tagged:
+        return "pass" if tagged & criteria.format_tokens else "fail"
+    if book.edition_format_tokens & criteria.format_tokens:
+        return "pass"
+    return "unknown"
 
 
 def _passes(book: NormalizedBook, criteria: Criteria) -> tuple[bool, bool, bool]:
     """Return (passed, page_unknown, format_unknown).
 
     ``page_unknown``/``format_unknown`` flag a book that clears every other filter but
-    cannot answer an active page or format filter (missing page count, or no shelf tag
-    for the requested format facet). Such books are surfaced for enrichment, not dropped.
+    cannot answer an active page or format filter (missing page count, or no format
+    signal for the requested facet). Such books are surfaced for enrichment, not dropped.
     """
     if criteria.genre_tokens and not _genre_match(book, criteria.genre_tokens):
         return False, False, False
@@ -193,15 +210,11 @@ def _passes(book: NormalizedBook, criteria: Criteria) -> tuple[bool, bool, bool]
         return False, False, False
 
     if criteria.format_tokens:
-        # "what I shelved": the feed has no edition format, so the only deterministic
-        # signal is the user's own shelf tags. Known universe defaults to the requested
-        # facet when the full vocabulary was not supplied (e.g. hand-built Criteria).
-        known_formats = criteria.format_vocab_tokens or criteria.format_tokens
-        book_formats = _book_tokens(book) & known_formats
-        if not book_formats:
-            return False, False, True  # no format signal -> enrich (Open Library)
-        if not (book_formats & criteria.format_tokens):
-            return False, False, False  # tagged, but not the requested format
+        result = _format_result(book, criteria)
+        if result == "unknown":
+            return False, False, True  # no deciding format signal -> enrich (Open Library)
+        if result == "fail":
+            return False, False, False
 
     page_filter = criteria.max_pages is not None or criteria.min_pages is not None
     if page_filter and book.pages is None:
@@ -244,6 +257,18 @@ def score_book(
     return score
 
 
+def _age_tiebreak(book: NormalizedBook, prefer: str) -> float:
+    """Order equal scores by date added in the preferred direction.
+
+    Age saturates after a few years, so without ratings (the Goodreads export) many
+    long-shelved books tie; ``neglected`` should still surface the oldest first.
+    """
+    if prefer == "none" or book.date_added is None:
+        return 0.0
+    stamp = book.date_added.timestamp()
+    return -stamp if prefer == "neglected" else stamp
+
+
 def _shape(scored: list[NormalizedBook], limit: int) -> list[NormalizedBook]:
     """Best / strong alternative / wildcard. The wildcard is the highest-scoring book
     that shares no shelf with the top pick, so the trio spans more than one cluster."""
@@ -253,13 +278,13 @@ def _shape(scored: list[NormalizedBook], limit: int) -> list[NormalizedBook]:
         return scored[:limit]
 
     picks = scored[: limit - 1]
-    chosen = {b.goodreads_id for b in picks}
-    top_shelves = _book_tokens(scored[0])
+    chosen = {b.book_id for b in picks}
+    top_shelves = scored[0].genre_tokens
     wildcard = next(
         (
             b
             for b in scored[limit - 1 :]
-            if b.goodreads_id not in chosen and not (_book_tokens(b) & top_shelves)
+            if b.book_id not in chosen and not (b.genre_tokens & top_shelves)
         ),
         scored[limit - 1],
     )
@@ -329,7 +354,11 @@ def select(
         if passed:
             filtered.append(book)
 
-    scored = sorted(filtered, key=lambda b: score_book(b, criteria, now, progress), reverse=True)
+    scored = sorted(
+        filtered,
+        key=lambda b: (score_book(b, criteria, now, progress), _age_tiebreak(b, criteria.prefer)),
+        reverse=True,
+    )
     shortlist = _shape(scored, criteria.limit)
     if progress is None:
         return Selection(
@@ -348,6 +377,6 @@ def select(
         unknown_pages=unknown_pages,
         criteria=criteria,
         unknown_formats=unknown_formats,
-        series_out_of_order={b.goodreads_id for b in shortlist if _is_out_of_order(b, progress)},
+        series_out_of_order={b.book_id for b in shortlist if _is_out_of_order(b, progress)},
         series_redirects=_series_redirects(books, out_of_order, progress),
     )

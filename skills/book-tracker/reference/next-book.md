@@ -1,0 +1,127 @@
+# Mode: next
+
+Recommends the user's next read from their **Want to Read** shelf. The script handles
+retrieval, structured filtering, and scoring; you handle the semantic reasoning and any
+enrichment. Read the source document for the source in use as well: it covers setup and
+what that source can and can't answer.
+
+## Two-layer contract
+
+1. **Deterministic script (`book-tracker next`)** loads the shelf from the source,
+   applies structured hard filters (genre, author, rating, page count, publication
+   year, date added, format, unrated), scores survivors with **shelf age as a
+   first-class signal**, cross-references the **Read** shelf so a book later in a
+   series than you've reached is demoted (with a redirect to the right next entry),
+   and returns a best / alternative / wildcard shortlist.
+2. **You (the agent)** translate the user's request into script flags, then resolve
+   genuinely semantic criteria (tone, "light vacation read", themes, audiobook
+   quality) on the **returned shortlist only**, enriching via Open Library (by ISBN)
+   and then web search. Do not enrich the whole shelf. On Hardcover, the shortlist
+   carries community **moods** ("dark", "funny", "hopeful"), which answer many tone
+   requests without enrichment.
+
+## Invocation
+
+```text
+book-tracker next [--source hardcover|goodreads] [--export PATH] [--compare] [filters…]
+```
+
+### Filters (map the user's request onto these)
+
+| Request phrasing | Flag |
+|---|---|
+| genre / shelf | `--genre science-fiction` (repeatable; aliases like `sci-fi`, `ya` expand) |
+| by an author | `--author "Le Guin"` |
+| well-rated | `--min-rating 4.2` (Hardcover only; see below) |
+| under / over N pages | `--max-pages 300` / `--min-pages 400` |
+| published era | `--published-before 2000` / `--published-after 2015` |
+| added long ago / recently | `--added-years-ago 3`, `--added-before/--after YYYY-MM-DD` |
+| digital / physical / audio | `--format digital` (also `physical`, `audio`, `owned`, `library`; repeatable) |
+| "been ignoring" (unrated) | `--unrated` |
+| long-neglected vs fresh interest | `--prefer neglected` / `--prefer recent` |
+| how many to show | `--limit 3` (default) |
+| ignore series order entirely | `--no-series-check` |
+| compare Hardcover with Goodreads | `--compare` (needs both sources configured) |
+| machine-readable output | `--json` (for programmatic enrichment) |
+
+Example — "highest-rated sci-fi I've been ignoring for years":
+`book-tracker next --genre sci-fi --unrated --min-rating 4.2 --prefer neglected`
+
+**Ratings by source.** The Goodreads export has no community ratings. On that source a
+`--min-rating` filter is skipped, the report says so, and ratings don't affect the
+ranking. When a request depends on ratings and only the export is configured, tell the
+user, raise `--limit` (for example to 10), and look up ratings for those candidates
+before choosing. Hardcover's ratings come from a smaller community than Goodreads' did;
+the report shows how many ratings each average rests on, so treat an average from a
+handful of ratings as weak.
+
+**Genres.** `--genre` matches the reader's own shelves (Goodreads) or lists (Hardcover),
+and on Hardcover also the community genre tags.
+
+**Formats.** `--format` decides from the reader's own tags first (shelves or lists such
+as `kindle` or `owned`, and the source's ownership record). Failing that, the edition on
+the reader's shelf can confirm a match: a shelved Kindle edition satisfies
+`--format digital`. A shelved edition in another format doesn't exclude the book; it is
+listed for enrichment instead, since other editions may exist.
+
+## Output
+
+Well-formed Markdown (or JSON with `--json`):
+
+- **Notes**: quoted lines under the coverage line when the source couldn't apply part
+  of the request (for example the rating filter on the Goodreads export). Pass these on.
+- **Shortlist**: numbered candidates, each with average rating (and how many ratings),
+  page count, date added, shelves, moods (Hardcover), series and position, and a link.
+  Roles: best match, strong alternative, wildcard. A shortlisted book that is out of
+  series order is flagged inline and points at the **Series order** section.
+- A coverage line (`Fetched N; matched M; showing K`).
+- **Series order**: only when the Read-shelf check demoted a series entry. Lists each
+  affected series with how far you've read and the earliest still-unread entry on the
+  Want to Read shelf to pick it up from. Present this so the user can course-correct;
+  don't lead with a demoted book.
+- **Needs enrichment (page count unknown)**: only when a page filter is set and a
+  matching book has no page count. Look these up before excluding them.
+- **Needs enrichment (format/availability unknown)**: only when `--format` is set and
+  nothing in the source settles a matching book's format. Resolve these via Open
+  Library by ISBN (its `physical_format` and ebook/Internet Archive links), then web
+  search. Report the result **as enrichment**, and note that an edition existing is not
+  proof the user can access it.
+
+With `--compare`, the report leads with **Picked by both**, then each source's coverage
+line, notes, and shortlist. Series-order and enrichment sections are left out; run one
+source on its own to get them.
+
+Present about 3 recommendations: lead with the best match and why it fits, then the
+alternative and the wildcard. Enrich finalists as needed to satisfy semantic
+constraints, and say when a claim (e.g. tone or length) came from enrichment rather
+than the source.
+
+### Open Library values in plain language
+
+Map Open Library's `ebook_access` (an Internet Archive-only signal) as:
+
+| Raw value | Say instead |
+|---|---|
+| `public` | "free to read online" (public domain) |
+| `borrowable` | "free to borrow online (library-style, one copy at a time)" |
+| `printdisabled` | "not freely readable online — the only online scan is restricted to readers with a print disability; a paid ebook may still exist" |
+| `no_ebook` | "no free online edition found (a paid ebook may still exist)" |
+
+Likewise translate `physical_format` ("paperback"/"hardcover") plainly, and always add
+that Open Library only sees free/Internet Archive copies, not paid Kindle/store
+availability, so a "no free edition" result is not proof the book is unavailable
+digitally.
+
+## Known limitations
+
+- **Semantic criteria** (tone, themes, "light read") are not structured filters. Use
+  Hardcover moods where present; otherwise resolve them yourself on the shortlist.
+- **Series order** is matched against the Read shelf by exact series name. It misses a
+  series entry with no position (omnibus, some companions), a book read outside the
+  tracker, and the same world split across differently named sub-series. Treat the
+  result as strong but not exhaustive; if a shortlisted book smells like a mid-series or
+  companion volume, confirm before recommending it.
+- **Date added** may predate the book's move onto the Want to Read shelf. Use it for
+  recent-interest / long-neglected scoring, but qualify precise shelf-tenure claims.
+- **Format and ownership** are only as good as what the source records. An edition
+  existing is not proof the user can access it right now.
