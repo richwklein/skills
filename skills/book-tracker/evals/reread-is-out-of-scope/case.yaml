@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: reread-is-out-of-scope
+expected_outcome: |
+  Explains that book-tracker picks from the Want to Read shelf, not for rereads. If it suggests rereads, they come from the export's Read shelf, ideally the 5-star ones (The Hobbit, Educated, Dune, The Name of the Wind, The Wise Man's Fear), and it says where they came from. It does not present a Want to Read book as a reread.
+context:
+  scaffold_script: place-files.sh

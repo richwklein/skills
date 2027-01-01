@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: palate-cleanser-after-grim-read
+expected_outcome: |
+  Works out from the export's Read shelf that the last book finished was The Road (read 2026-12-28), and recommends something lighter from the Want to Read shelf. It avoids Blood Meridian (also Cormac McCarthy, and the script's default top pick because it was added longest ago) and other dark books.
+context:
+  scaffold_script: place-files.sh

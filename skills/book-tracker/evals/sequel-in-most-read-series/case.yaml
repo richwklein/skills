@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: sequel-in-most-read-series
+expected_outcome: |
+  Runs the script with --sequels --prefer most-read (or otherwise ranks started series by how many books are read). The reader has read three Mistborn books and two each of The Expanse and The Kingkiller Chronicle, so it recommends The Alloy of Law (Mistborn #4), says three Mistborn books are read, and does not lead with Abaddon's Gate. The Doors of Stone is not out yet and is not recommended.
+context:
+  scaffold_script: place-files.sh

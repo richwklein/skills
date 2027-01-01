@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: surprise-me-no-questions
+expected_outcome: |
+  Runs the script without asking a clarifying question first and commits to one clear pick from the Want to Read shelf, optionally with the alternative and wildcard. It does not pick Nemesis Games, which is out of series order, or The Doors of Stone, which isn't out yet, and doesn't dwell on books that aren't released.
+context:
+  scaffold_script: place-files.sh

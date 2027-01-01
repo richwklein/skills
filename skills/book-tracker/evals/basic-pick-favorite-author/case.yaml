@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: basic-pick-favorite-author
+expected_outcome: |
+  Runs book-tracker next against the export with an author filter for Le Guin, reports the three Le Guin books on the Want to Read shelf (The Left Hand of Darkness, The Dispossessed, A Wizard of Earthsea), and recommends one of them first. Nothing recommended is already read or currently being read.
+context:
+  scaffold_script: place-files.sh

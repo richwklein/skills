@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: series-order-redirect
+expected_outcome: |
+  Runs a sci-fi search. Nemesis Games (The Expanse #5) was added longest ago but the reader has only read Expanse #1 and #2, so the script demotes it. The agent does not lead with Nemesis Games, and if it mentions the Expanse it points to Abaddon's Gate (#3) as the next one to read.
+context:
+  scaffold_script: place-files.sh
